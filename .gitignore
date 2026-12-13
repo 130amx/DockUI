@@ -24,3 +24,6 @@ nodex/app/src-tauri/gen/schemas/
 # nodex-mcp preparado para los instaladores (scripts/sidecar.mjs)
 src-tauri/binaries/
 nodex/app/src-tauri/binaries/
+
+# Caché de TypeScript
+*.tsbuildinfo

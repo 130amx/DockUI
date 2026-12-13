@@ -19,3 +19,4 @@ export type { SearchHit } from "./types/generated/SearchHit";
 export type { Backlink } from "./types/generated/Backlink";
 export type { NodexSettings } from "./types/generated/NodexSettings";
 export type { Template } from "./types/generated/Template";
+export type { NoteContext } from "./types/generated/NoteContext";

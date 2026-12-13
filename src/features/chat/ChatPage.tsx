@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
-import { MessageSquarePlus, Trash2, TriangleAlert } from "lucide-react";
+import { useNavigate } from "react-router";
+import { MessageSquarePlus, NotebookText, Trash2, TriangleAlert } from "lucide-react";
 import { LogoMark, Spinner } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { formatRelative } from "@/lib/format";
@@ -97,6 +98,7 @@ function Message({ m }: { m: UiMessage }) {
           <span className="selectable">{m.error}</span>
         </div>
       )}
+      {m.sources && m.sources.length > 0 && <Sources sources={m.sources} />}
       {m.status === "stopped" && <div className="mt-2 text-2xs text-fg-faint">Respuesta detenida</div>}
       {m.status === "done" && m.stats && (
         <div className="mt-2 font-mono text-2xs text-fg-faint">
@@ -104,6 +106,28 @@ function Message({ m }: { m: UiMessage }) {
           {m.stats.tokensPerSecond ? ` · ${m.stats.tokensPerSecond.toFixed(1)} tok/s` : ""}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Notas de NodeX que se le pasaron al modelo; un clic las abre. */
+function Sources({ sources }: { sources: NonNullable<UiMessage["sources"]> }) {
+  const navigate = useNavigate();
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-1.5 text-2xs text-fg-faint">
+      <span>Consultado en NodeX:</span>
+      {sources.map((s) => (
+        <button
+          key={s.path}
+          type="button"
+          title={s.path}
+          onClick={() => void navigate(`/nodex/note?path=${encodeURIComponent(s.path)}`)}
+          className="inline-flex max-w-[240px] items-center gap-1 rounded-md border border-line bg-subtle px-1.5 py-0.5 text-fg-muted hover:border-line-strong hover:text-fg"
+        >
+          <NotebookText size={11} className="shrink-0" />
+          <span className="truncate">{s.title}</span>
+        </button>
+      ))}
     </div>
   );
 }

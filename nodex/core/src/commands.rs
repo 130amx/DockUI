@@ -155,6 +155,26 @@ pub async fn nodex_search(nodex: State<'_, Arc<Nodex>>, query: String, limit: Op
     .await
 }
 
+/// Notas relacionadas con una pregunta, con su fragmento relevante: el Chat
+/// de Dockly se las pasa al modelo local antes de responder. `exclude_chat`
+/// es el id de la conversación actual (para no citarse a sí misma).
+#[tauri::command]
+pub async fn nodex_related(
+    nodex: State<'_, Arc<Nodex>>,
+    text: String,
+    exclude_chat: Option<String>,
+    limit: Option<usize>,
+) -> AppResult<Vec<crate::index::NoteContext>> {
+    let n = nodex.inner().clone();
+    blocking(move || {
+        let root = n.root()?;
+        let mut ix = Index::open(&root, std::time::Duration::from_secs(2))?;
+        ix.refresh()?;
+        ix.context(&root, &text, limit.unwrap_or(3).min(6), exclude_chat.as_deref(), 1500)
+    })
+    .await
+}
+
 fn claude_paths() -> AppResult<ClaudePaths> {
     ClaudePaths::user().ok_or_else(|| AppError::NotFound("No se encuentra la carpeta de usuario".into()))
 }

@@ -14,6 +14,9 @@ interface UiState {
   nodex: boolean;
   /** Guardar las conversaciones del Chat en NodeX (Chats/Dockly). */
   saveChatsToNodex: boolean;
+  /** El Chat consulta NodeX antes de responder (le pasa al modelo las notas relacionadas). */
+  chatReadsNodex: boolean;
+  setChatReadsNodex: (v: boolean) => void;
   setTheme: (t: ThemePreference) => void;
   setAdvanced: (v: boolean) => void;
   setHuggingFace: (v: boolean) => void;
@@ -32,6 +35,8 @@ export const useUi = create<UiState>()(
       huggingFace: false,
       nodex: false,
       saveChatsToNodex: true,
+      chatReadsNodex: true,
+      setChatReadsNodex: (chatReadsNodex) => set({ chatReadsNodex }),
       setTheme: (theme) => set({ theme }),
       setAdvanced: (advanced) => set({ advanced }),
       setHuggingFace: (huggingFace) => set({ huggingFace }),

@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { api } from "@/lib/ipc";
-import { registerChatBridge, saveToNodex } from "./nodex";
+import { nodexContext, registerChatBridge, saveToNodex, type NoteSource } from "./nodex";
 import type { AiModel, ChatMessage, ChatStats } from "@/types";
 
 export interface UiMessage {
@@ -11,6 +11,8 @@ export interface UiMessage {
   status?: "streaming" | "done" | "stopped" | "error";
   stats?: ChatStats | null;
   error?: string;
+  /** Notas de NodeX que se le pasaron al modelo para esta respuesta. */
+  sources?: NoteSource[];
 }
 
 export interface Conversation {
@@ -144,6 +146,16 @@ export const useChat = create<ChatState>()(
             messages: [...c.messages, userMsg, reply],
           }));
           set((s) => ({ streaming: { ...s.streaming, [id]: true }, preferredModelId: model.id }));
+
+          // Antes de preguntar, las notas de NodeX relacionadas (si las hay)
+          // van como mensaje de sistema solo para esta respuesta.
+          const ctx = await nodexContext(content, id);
+          if (ctx) {
+            payload.unshift({ role: "system", content: ctx.system });
+            patchMessage(id, reply.id, (m) => ({ ...m, sources: ctx.sources }));
+          }
+          // Detenida mientras se consultaba NodeX.
+          if (!get().streaming[id]) return;
 
           // Los tokens se agrupan y se aplican cada 50 ms.
           let buffer = "";

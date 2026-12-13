@@ -131,9 +131,27 @@ export function SettingsPage() {
             )
           }
         />
-        {nodex && nodexApp?.installed && <VaultRow />}
+        {nodex && nodexApp?.installed && (
+          <>
+            <ChatReadsNodexRow />
+            <VaultRow />
+          </>
+        )}
       </Card>
     </div>
+  );
+}
+
+/** El Chat consulta las notas antes de responder. */
+function ChatReadsNodexRow() {
+  const on = useUi((s) => s.chatReadsNodex);
+  const set = useUi((s) => s.setChatReadsNodex);
+  return (
+    <Row
+      title="El Chat lee tus notas"
+      description="Antes de responder, el Chat busca en NodeX las notas relacionadas con tu pregunta y se las pasa al modelo. Debajo de la respuesta verás qué notas usó. Todo se queda en tu PC."
+      control={<Switch label="El Chat lee tus notas" checked={on} onChange={set} />}
+    />
   );
 }
 

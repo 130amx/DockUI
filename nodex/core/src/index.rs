@@ -200,6 +200,38 @@ impl Index {
         Ok(out)
     }
 
+    /// Notas relacionadas con `text` y un fragmento de cada una, listas para
+    /// dárselas a un modelo que no puede leerlas por su cuenta (el Chat de
+    /// Dockly con modelos locales). El fragmento empieza cerca de la primera
+    /// palabra de la pregunta que aparece en la nota.
+    pub fn context(
+        &self,
+        root: &Path,
+        text: &str,
+        limit: usize,
+        exclude_chat: Option<&str>,
+        max_chars: usize,
+    ) -> AppResult<Vec<NoteContext>> {
+        let words: Vec<String> = text
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| w.chars().count() >= 5)
+            .map(|w| fold(&w.to_lowercase()))
+            .filter(|w| !STOP.contains(&w.as_str()))
+            .collect();
+        let mut out = Vec::new();
+        for hit in self.related(text, limit, exclude_chat)? {
+            let Ok(raw) = std::fs::read_to_string(root.join(&hit.path)) else { continue };
+            let doc = Doc::parse(&hit.path, &raw);
+            out.push(NoteContext {
+                excerpt: excerpt(&doc.body, &words, max_chars),
+                path: hit.path,
+                title: hit.title,
+                source: hit.source,
+            });
+        }
+        Ok(out)
+    }
+
     fn query(&self, fts: &str, limit: usize, exclude_chat: Option<&str>) -> AppResult<Vec<SearchHit>> {
         // bm25: más negativo = mejor. Pesos: título 8, ruta 2, cuerpo 1. Los
         // chats y las notas índice cuentan algo menos que tus notas.
@@ -279,6 +311,46 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, PathBuf, i64, i64)>) {
             out.push((paths::relative(root, &path), path, mtime, meta.len() as i64));
         }
     }
+}
+
+/// Una nota relacionada con su fragmento relevante (ver [`Index::context`]).
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export, export_to = "../../../nodex/ui/src/types/generated/")]
+pub struct NoteContext {
+    pub path: String,
+    pub title: String,
+    /// "claude-code", "claude-ai", "dockly" si es un chat guardado.
+    pub source: Option<String>,
+    pub excerpt: String,
+}
+
+/// Hasta `max` caracteres de `body`, empezando un poco antes de la primera
+/// de `words` que aparezca (o desde el principio si no aparece ninguna).
+fn excerpt(body: &str, words: &[String], max: usize) -> String {
+    let chars: Vec<char> = body.chars().collect();
+    let folded: String = chars.iter().map(|c| fold(&c.to_lowercase().next().unwrap_or(*c).to_string())).collect();
+    let folded: Vec<char> = folded.chars().collect();
+    let hay: String = folded.iter().collect();
+    let first = words
+        .iter()
+        .filter_map(|w| hay.find(w.as_str()).map(|b| hay[..b].chars().count()))
+        .min()
+        .unwrap_or(0);
+    let mut start = first.saturating_sub(max / 4);
+    // Empieza al principio de una línea si hay una cerca.
+    if let Some(nl) = chars[start..first].iter().position(|c| *c == '\n') {
+        start += nl + 1;
+    }
+    let end = (start + max).min(chars.len());
+    let mut s: String = chars[start..end].iter().collect();
+    s = s.trim().to_string();
+    if start > 0 {
+        s.insert_str(0, "… ");
+    }
+    if end < chars.len() {
+        s.push_str(" …");
+    }
+    s
 }
 
 struct Doc {
@@ -473,4 +545,25 @@ mod tests {
         // Solo palabras vacías: nada.
         assert!(ix.related("hola, ¿qué tal estás?", 5, None).unwrap().is_empty());
     }
+
+    #[test]
+    fn context_gives_relevant_excerpts() {
+        let d = tempfile::tempdir().unwrap();
+        let filler = "Texto de relleno sin nada especial. ".repeat(80);
+        std::fs::write(
+            d.path().join("Servidor.md"),
+            format!("# Servidor casero\n\n{filler}\n\nEl contenedor de Postgres escucha en el puerto 5433 por la configuración de backups."),
+        )
+        .unwrap();
+        std::fs::write(d.path().join("Otra.md"), "# Recetas\n\nTortilla de patatas.").unwrap();
+        let mut ix = Index::open(d.path(), Duration::from_secs(1)).unwrap();
+        ix.refresh().unwrap();
+        let ctx = ix.context(d.path(), "¿En qué puerto está mi contenedor de Postgres?", 3, None, 300).unwrap();
+        assert_eq!(ctx.len(), 1);
+        assert_eq!(ctx[0].title, "Servidor casero");
+        assert!(ctx[0].excerpt.contains("5433"), "{}", ctx[0].excerpt);
+        assert!(ctx[0].excerpt.chars().count() <= 306);
+        assert!(ix.context(d.path(), "hola qué tal", 3, None, 300).unwrap().is_empty());
+    }
+
 }

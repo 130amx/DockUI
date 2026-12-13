@@ -7,6 +7,7 @@ import type {
   GraphData,
   NodexHome,
   NodexSettings,
+  NoteContext,
   NodexStatus,
   NoteContent,
   SearchHit,
@@ -65,6 +66,8 @@ export const nodexApi = {
   createFromTemplate: (dir: string, name: string | null, template: string | null) =>
     call<string>("nodex_create_from_template", { dir, name, template }),
   dailyNote: () => call<string>("nodex_daily_note"),
+  related: (text: string, excludeChat: string | null, limit?: number) =>
+    call<NoteContext[]>("nodex_related", { text, excludeChat, limit: limit ?? null }),
   search: (query: string, limit?: number) => call<SearchHit[]>("nodex_search", { query, limit }),
   claudeStatus: () => call<ClaudeStatus>("nodex_claude_status"),
   claudeInstall: () => call<ClaudeStatus>("nodex_claude_install"),
