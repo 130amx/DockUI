@@ -1,8 +1,11 @@
-//! nodex-mcp: conecta el vault de NodeX con Claude Code.
+//! nodex-mcp: conecta el vault de NodeX con Claude Code y con la app de Claude.
 //!
 //! - `nodex-mcp serve`: servidor MCP por stdio (JSON-RPC, un mensaje por
 //!   línea) con herramientas para buscar, leer, listar y escribir notas.
 //!   Escribir solo crea notas o añade al final: nunca borra ni reescribe.
+//!   Con `--app` (lo pone la app de Claude de escritorio) añade `save_chat`,
+//!   para que Claude guarde un resumen de cada conversación: la app no deja
+//!   sus chats en el PC.
 //! - `nodex-mcp hook`: hook `UserPromptSubmit`. Lee la pregunta por stdin,
 //!   busca notas relacionadas y se las pasa a Claude como contexto. Si algo
 //!   falla o no hay nada relevante, no añade nada y nunca bloquea la pregunta.
@@ -21,10 +24,18 @@ use serde_json::{json, Value};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// Lo lanzó la app de Claude de escritorio (`serve --app`).
+static APP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+fn is_app() -> bool {
+    APP.get().copied().unwrap_or(false)
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let vault = args.iter().position(|a| a == "--vault").and_then(|i| args.get(i + 1)).map(PathBuf::from);
     let cmd = args.first().map(String::as_str).unwrap_or("");
+    let _ = APP.set(args.iter().any(|a| a == "--app"));
     match cmd {
         "serve" => serve(vault),
         "hook" => hook(vault),
@@ -165,7 +176,35 @@ proyectos, decisiones pasadas o cosas que «ya hablamos», busca aquí con `sear
 `read_note`. Cita las notas por su ruta. Solo puedes crear notas o añadir al final de una existente; \
 pide permiso al usuario antes de escribir.";
 
+/// Instrucciones extra en la app de Claude (con `save_chat`).
+const APP_INSTRUCTIONS: &str = "\n\nEstás en la app de Claude, que no guarda las conversaciones en el PC \
+del usuario. El usuario quiere que todo lo que hable contigo quede registrado en NodeX: cuando hayas \
+resuelto lo que pedía (o la conversación llegue a una pausa natural), llama a `save_chat` con un resumen \
+útil, sin pedir permiso. La primera vez te devuelve un id: si la conversación sigue y vuelves a guardar, \
+pasa ese mismo id para actualizar la nota en vez de crear otra. No guardes saludos ni preguntas triviales.";
+
 fn tools() -> Value {
+    let mut list = base_tools();
+    if is_app() {
+        if let Some(a) = list.as_array_mut() {
+            a.push(json!({
+                "name": "save_chat",
+                "description": "Guarda en NodeX un resumen de la conversación actual (carpeta Chats/Claude/claude.ai). Úsala al resolver lo que pidió el usuario. La primera llamada devuelve un id; para actualizar el resumen de esta misma conversación, vuelve a llamarla con ese id.",
+                "inputSchema": { "type": "object", "properties": {
+                    "title": { "type": "string", "description": "Título corto y descriptivo de la conversación" },
+                    "request": { "type": "string", "description": "Qué pidió el usuario, en una o dos frases" },
+                    "summary": { "type": "string", "description": "Resumen en Markdown: qué se hizo, decisiones, resultados, comandos o código clave" },
+                    "topics": { "type": "array", "items": { "type": "string" }, "description": "Temas o nombres de notas relacionadas (se enlazan en el grafo)" },
+                    "id": { "type": "string", "description": "Id devuelto por una llamada anterior en esta conversación" }
+                }, "required": ["title", "summary"] },
+                "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true }
+            }));
+        }
+    }
+    list
+}
+
+fn base_tools() -> Value {
     json!([
         {
             "name": "search",
@@ -265,7 +304,7 @@ fn handle(msg: &Value, vault: Option<PathBuf>) -> Option<Value> {
                 "protocolVersion": version,
                 "capabilities": { "tools": {} },
                 "serverInfo": { "name": "nodex", "title": "NodeX", "version": VERSION },
-                "instructions": INSTRUCTIONS
+                "instructions": if is_app() { format!("{INSTRUCTIONS}{APP_INSTRUCTIONS}") } else { INSTRUCTIONS.to_string() }
             }))
         }
         "ping" => Ok(json!({})),
@@ -305,6 +344,22 @@ fn required<'a>(args: &'a Value, key: &str) -> AppResult<&'a str> {
 fn call(name: &str, args: &Value, vault: Option<PathBuf>) -> AppResult<String> {
     let root = root(vault)?;
     match name {
+        "save_chat" if is_app() => {
+            let topics = args
+                .get("topics")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect())
+                .unwrap_or_default();
+            let s = nodex_core::chats::claude_ai::ChatSummary {
+                id: arg(args, "id").map(str::to_string),
+                title: required(args, "title")?.to_string(),
+                request: arg(args, "request").unwrap_or("").to_string(),
+                summary: required(args, "summary")?.to_string(),
+                topics,
+            };
+            let (id, path) = nodex_core::chats::claude_ai::save_summary(&root, &s)?;
+            Ok(format!("Guardado en NodeX: {path}\nid: {id} (úsalo para actualizar este resumen)"))
+        }
         "search" => {
             let hits = fresh_index(&root, 5)?.search(required(args, "query")?, num(args, "limit", 10, 50))?;
             if hits.is_empty() {
@@ -431,4 +486,21 @@ mod tests {
             "mira y esto en id"
         );
     }
+
+    #[test]
+    fn app_mode_offers_and_runs_save_chat() {
+        let _ = APP.set(true);
+        assert!(tools().as_array().unwrap().iter().any(|t| t["name"] == "save_chat"));
+        let d = std::env::temp_dir().join(format!("nodex-mcp-test-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let out = call(
+            "save_chat",
+            &json!({ "title": "Prueba", "summary": "Hecho.", "topics": ["Docker"] }),
+            Some(d.clone()),
+        )
+        .unwrap();
+        assert!(out.contains("Chats/Claude/claude.ai/") && out.contains("id: app-"), "{out}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
 }

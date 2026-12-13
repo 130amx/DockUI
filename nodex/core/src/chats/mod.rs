@@ -19,6 +19,7 @@
 pub mod claude_ai;
 pub mod claude_code;
 pub mod dockly;
+pub mod exports;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -111,6 +112,17 @@ pub struct SyncReport {
     pub failed: u32,
 }
 
+/// Resultado de la sincronización automática.
+#[derive(Debug, Clone, Default, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "../../../nodex/ui/src/types/generated/")]
+pub struct AutoSyncReport {
+    /// Claude Code (solo si ya se había conectado alguna vez).
+    pub claude_code: Option<SyncReport>,
+    /// Exportaciones de claude.ai importadas desde Descargas.
+    pub exports: Vec<exports::ExportImport>,
+}
+
 /// Estado de los chats importados, por fuente.
 #[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -126,6 +138,51 @@ pub struct ChatsStatus {
     /// Última sincronización de Claude Code (ms).
     #[ts(type = "number | null")]
     pub claude_code_synced: Option<i64>,
+}
+
+// ---------- candado entre procesos (.nodex/chats.lock) ----------
+
+/// Candado de escritura de chats entre procesos: un archivo que se crea en
+/// exclusiva y se borra al soltarlo. Si un proceso murió con él puesto, a
+/// los 2 minutos se considera abandonado.
+pub struct SyncLock(PathBuf);
+
+impl SyncLock {
+    /// Espera hasta `wait`; si no lo consigue, devuelve `None` y se sigue
+    /// sin candado (mejor un choque improbable que no guardar nada).
+    pub fn acquire(root: &Path, wait: std::time::Duration) -> Option<Self> {
+        let dir = root.join(META_DIR);
+        std::fs::create_dir_all(&dir).ok()?;
+        let path = dir.join("chats.lock");
+        let start = std::time::Instant::now();
+        loop {
+            match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+                Ok(_) => return Some(Self(path)),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                    let stale = std::fs::metadata(&path)
+                        .and_then(|m| m.modified())
+                        .ok()
+                        .and_then(|t| t.elapsed().ok())
+                        .is_some_and(|age| age > std::time::Duration::from_secs(120));
+                    if stale {
+                        let _ = std::fs::remove_file(&path);
+                        continue;
+                    }
+                    if start.elapsed() >= wait {
+                        return None;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+                Err(_) => return None,
+            }
+        }
+    }
+}
+
+impl Drop for SyncLock {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
 }
 
 // ---------- estado (.nodex/chats.json) ----------
@@ -178,11 +235,21 @@ pub struct Writer {
     state: State,
     pub report: SyncReport,
     touched: Vec<Source>,
+    /// NodeX, Dockly y nodex-mcp pueden escribir chats a la vez: el estado se
+    /// lee y se guarda con el candado puesto.
+    _lock: Option<SyncLock>,
 }
 
 impl Writer {
     pub fn new(root: &Path) -> Self {
-        Self { root: root.to_path_buf(), state: load_state(root), report: SyncReport::default(), touched: Vec::new() }
+        let lock = SyncLock::acquire(root, std::time::Duration::from_secs(10));
+        Self {
+            root: root.to_path_buf(),
+            state: load_state(root),
+            report: SyncReport::default(),
+            touched: Vec::new(),
+            _lock: lock,
+        }
     }
 
     /// ¿Hay que (re)escribir esta conversación?
@@ -192,6 +259,16 @@ impl Writer {
             .entries
             .get(&format!("{}:{id}", source.key()))
             .is_some_and(|e| e.stamp == stamp && self.root.join(&e.path).is_file())
+    }
+
+    /// Inicio guardado de una conversación ya escrita.
+    pub fn started(&self, source: Source, id: &str) -> Option<i64> {
+        self.state.entries.get(&format!("{}:{id}", source.key())).map(|e| e.started)
+    }
+
+    /// Ruta de la nota de una conversación ya escrita.
+    pub fn path_of(&self, source: Source, id: &str) -> Option<String> {
+        self.state.entries.get(&format!("{}:{id}", source.key())).map(|e| e.path.clone())
     }
 
     pub fn skip(&mut self) {
@@ -536,6 +613,7 @@ mod tests {
         // Misma huella: no se reescribe. Huella nueva: se actualiza en la misma nota.
         let w = Writer::new(root);
         assert!(w.is_current(Source::ClaudeCode, "a", "1"));
+        drop(w); // suelta el candado
         let mut w = Writer::new(root);
         w.write(&conv("a", Some("Dockly"), "Primera (cambiada)"), "2").unwrap();
         let r = w.finish(None).unwrap();
@@ -545,4 +623,15 @@ mod tests {
         let st = status(root);
         assert_eq!(st.claude_code, 2);
     }
+
+    #[test]
+    fn lock_is_exclusive_and_released() {
+        let tmp = tempfile::tempdir().unwrap();
+        let wait = std::time::Duration::from_millis(200);
+        let a = SyncLock::acquire(tmp.path(), wait).expect("primero");
+        assert!(SyncLock::acquire(tmp.path(), wait).is_none(), "ocupado");
+        drop(a);
+        assert!(SyncLock::acquire(tmp.path(), wait).is_some(), "liberado");
+    }
+
 }

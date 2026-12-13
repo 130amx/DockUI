@@ -37,6 +37,11 @@ export function GraphPanel({ search, onSearch, onClose }: { search: string; onSe
           <Toggle label="Adjuntos" checked={s.showAttachments} onChange={(v) => s.set({ showAttachments: v })} />
           <Toggle label="Notas que no existen" checked={s.showMissing} onChange={(v) => s.set({ showMissing: v })} />
           <Toggle label="Notas huérfanas" checked={s.showOrphans} onChange={(v) => s.set({ showOrphans: v })} />
+          <Toggle
+            label="Separar chats por origen"
+            checked={s.separateSources}
+            onChange={(v) => s.set({ separateSources: v })}
+          />
         </Section>
 
         <Section id="groups" title="Grupos">

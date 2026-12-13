@@ -68,11 +68,16 @@ export function GraphView() {
   const stopTimer = useRef<number | undefined>(undefined);
   const theme = useRef<Theme>(readTheme());
   const hovered = useRef<string | null>(null);
+  const seeded = useRef<boolean | null>(null);
   const neighbors = useRef<Set<string>>(new Set());
   const searchHits = useRef<Set<string> | null>(null);
 
   // Nodos y enlaces visibles según los filtros.
-  const view = useMemo(() => filterGraph(data.data, s), [data.data, s.showTags, s.showAttachments, s.showMissing, s.showOrphans]);
+  const view = useMemo(
+    () => filterGraph(data.data, s),
+    // separateSources también: el grafo se vuelve a montar con otros pesos.
+    [data.data, s.showTags, s.showAttachments, s.showMissing, s.showOrphans, s.separateSources],
+  );
 
   // Sigma se crea una sola vez; los datos se cambian sobre el mismo grafo.
   useEffect(() => {
@@ -100,6 +105,8 @@ export function GraphView() {
           labelColor: () => theme.current.label,
           labelFont: "Geist Variable, system-ui, sans-serif",
           labelSize: 12,
+          // El nombre va centrado debajo del nodo.
+          labelPosition: "below",
         },
       },
       nodeReducer: (key, d) => {
@@ -221,8 +228,17 @@ export function GraphView() {
       degree.set(l.target, (degree.get(l.target) ?? 0) + 1);
     }
     const spread = Math.sqrt(view.nodes.length + 1) * 12;
+    const clusters = s.separateSources ? clusterOf(view) : new Map<string, Cluster>();
+    // Al activar o quitar la separación se recolocan desde cero.
+    if (seeded.current !== s.separateSources) {
+      old.clear();
+      seeded.current = s.separateSources;
+    }
     for (const n of view.nodes) {
-      const p = old.get(n.id) ?? { x: (Math.random() - 0.5) * spread, y: (Math.random() - 0.5) * spread };
+      const c = clusters.get(n.id);
+      const jitter = () => (Math.random() - 0.5) * spread * (c ? 0.5 : 1);
+      const anchor = c ? ANCHORS[c] : { x: 0, y: 0 };
+      const p = old.get(n.id) ?? { x: anchor.x * spread + jitter(), y: anchor.y * spread + jitter() };
       g.addNode(n.id, {
         ...p,
         size: (3.5 + Math.sqrt(degree.get(n.id) ?? 0) * 2) * s.nodeSize * (n.kind === "tag" ? 0.85 : 1),
@@ -233,7 +249,12 @@ export function GraphView() {
     }
     for (const l of view.links) {
       if (g.hasNode(l.source) && g.hasNode(l.target) && l.source !== l.target) {
-        g.mergeEdge(l.source, l.target, { size: 0.6 * s.linkThickness, color: theme.current.edge });
+        // Entre zonas distintas (o hacia fuera de una), el enlace apenas
+        // atrae: así cada origen de chats forma su propio grupo.
+        const a = clusters.get(l.source);
+        const b = clusters.get(l.target);
+        const weight = s.separateSources && (a || b) && a !== b ? CROSS_WEIGHT : 1;
+        g.mergeEdge(l.source, l.target, { size: 0.6 * s.linkThickness, color: theme.current.edge, weight });
       }
     }
     setEdges(g.size);
@@ -336,6 +357,51 @@ export function GraphView() {
       </div>
     </div>
   );
+}
+
+type Cluster = "claude-ai" | "claude-code" | "dockly";
+
+/** Dónde empieza cada zona (en unidades de la dispersión inicial). */
+const ANCHORS: Record<Cluster, { x: number; y: number }> = {
+  "claude-ai": { x: -1.1, y: -0.7 },
+  "claude-code": { x: 1.1, y: -0.7 },
+  dockly: { x: 0, y: 1.2 },
+};
+
+/** Fuerza de los enlaces entre zonas distintas (1 = normal). */
+const CROSS_WEIGHT = 0.03;
+
+/**
+ * Zona de cada nodo: la de su carpeta de chats (incluida su nota índice,
+ * `Chats/Claude/Claude Code.md`…), y para las etiquetas, la de sus notas si
+ * todas son del mismo origen (`#claude-code` sí; `#chat` es de todos).
+ */
+function clusterOf(view: { nodes: GraphNode[]; links: GraphData["links"] }): Map<string, Cluster> {
+  const out = new Map<string, Cluster>();
+  for (const n of view.nodes) {
+    if (n.kind === "tag") continue;
+    const p = n.id.toLocaleLowerCase();
+    const c: Cluster | null = p.startsWith("chats/claude/claude code")
+      ? "claude-code"
+      : p.startsWith("chats/claude/claude.ai")
+        ? "claude-ai"
+        : p.startsWith("chats/dockly")
+          ? "dockly"
+          : null;
+    if (c) out.set(n.id, c);
+  }
+  const tagZones = new Map<string, Set<Cluster | null>>();
+  for (const l of view.links) {
+    if (!l.tag) continue;
+    const set = tagZones.get(l.target) ?? new Set();
+    set.add(out.get(l.source) ?? null);
+    tagZones.set(l.target, set);
+  }
+  for (const [tag, zones] of tagZones) {
+    const [only] = [...zones];
+    if (zones.size === 1 && only) out.set(tag, only);
+  }
+  return out;
 }
 
 function filterGraph(data: GraphData | undefined, s: { showTags: boolean; showAttachments: boolean; showMissing: boolean; showOrphans: boolean }) {

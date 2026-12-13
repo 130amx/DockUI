@@ -267,6 +267,24 @@ impl Nodex {
         crate::chats::claude_code::sync(&self.root()?)
     }
 
+    /// Lo que se hace solo mientras NodeX (o Dockly con NodeX) está abierto:
+    /// traer las conversaciones nuevas de Claude Code (si ya se conectó alguna
+    /// vez) e importar las exportaciones de claude.ai que aparezcan en Descargas.
+    pub fn auto_sync(&self) -> AppResult<crate::chats::AutoSyncReport> {
+        let root = self.root()?;
+        let st = crate::chats::status(&root);
+        let claude_code = if st.claude_code_synced.is_some() && st.claude_code_available {
+            Some(crate::chats::claude_code::sync(&root)?)
+        } else {
+            None
+        };
+        let exports = match crate::chats::exports::downloads_dir() {
+            Some(dir) => crate::chats::exports::import_new(&root, &dir)?,
+            None => Vec::new(),
+        };
+        Ok(crate::chats::AutoSyncReport { claude_code, exports })
+    }
+
     pub fn import_claude_ai(&self, file: &str) -> AppResult<crate::chats::SyncReport> {
         crate::chats::claude_ai::import(&self.root()?, Path::new(file))
     }

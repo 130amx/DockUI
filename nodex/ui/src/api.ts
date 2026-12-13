@@ -7,6 +7,7 @@ import type {
   GraphData,
   NodexHome,
   NodexSettings,
+  AutoSyncReport,
   NoteContext,
   NodexStatus,
   NoteContent,
@@ -74,6 +75,7 @@ export const nodexApi = {
   claudeUninstall: () => call<ClaudeStatus>("nodex_claude_uninstall"),
   chatsStatus: () => call<ChatsStatus>("nodex_chats_status"),
   syncClaudeCode: () => call<SyncReport>("nodex_sync_claude_code"),
+  autoSync: () => call<AutoSyncReport>("nodex_auto_sync"),
   importClaudeAi: (file: string) => call<SyncReport>("nodex_import_claude_ai", { file }),
   saveDocklyChats: (chats: DocklyChat[]) => call<SyncReport>("nodex_save_dockly_chats", { chats }),
 };

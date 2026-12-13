@@ -1,10 +1,12 @@
-//! Conexión de NodeX con Claude Code.
+//! Conexión de NodeX con Claude Code y con la app de Claude de escritorio.
 //!
 //! Instalar = copiar `nodex-mcp` a `~/.nodex/bin` y registrar, en la
 //! configuración de usuario de Claude Code:
 //! - el servidor MCP `nodex` en `~/.claude.json` (`mcpServers.nodex`), y
 //! - el hook `UserPromptSubmit` en `~/.claude/settings.json`, que busca en el
-//!   vault antes de cada pregunta.
+//!   vault antes de cada pregunta, y
+//! - si está instalada la app de Claude, el mismo servidor en su
+//!   `claude_desktop_config.json` (puede leer notas y guardar resúmenes).
 //!
 //! Antes de tocar nada se guarda una copia (`*.nodex-backup`, solo la
 //! primera vez: es el estado original). Solo se añaden o quitan las entradas
@@ -35,6 +37,10 @@ pub struct ClaudeStatus {
     pub binary: String,
     /// La app trae `nodex-mcp` para poder instalarlo.
     pub source_available: bool,
+    /// La app de Claude de escritorio está instalada.
+    pub desktop_found: bool,
+    /// NodeX está registrado en la app de Claude.
+    pub desktop_installed: bool,
 }
 
 /// Rutas de la configuración de Claude Code (se pueden cambiar en pruebas).
@@ -46,6 +52,10 @@ pub struct ClaudePaths {
     pub settings: PathBuf,
     /// Carpeta donde se copia `nodex-mcp`.
     pub bin_dir: PathBuf,
+    /// `claude_desktop_config.json` de la app de Claude (vacío si no está).
+    /// La versión de la Microsoft Store lo guarda en su carpeta de paquete;
+    /// se escribe en todas las que existan.
+    pub desktop: Vec<PathBuf>,
 }
 
 impl ClaudePaths {
@@ -55,6 +65,7 @@ impl ClaudePaths {
             state: home.join(".claude.json"),
             settings: home.join(".claude").join("settings.json"),
             bin_dir: home.join(".nodex").join("bin"),
+            desktop: desktop_configs(),
         })
     }
 
@@ -76,6 +87,12 @@ impl ClaudePaths {
             hook_installed: hook_entries(&settings).iter().any(is_ours) && self.binary().is_file(),
             binary: self.binary().to_string_lossy().into_owned(),
             source_available: source.is_some_and(Path::is_file),
+            desktop_found: !self.desktop.is_empty(),
+            desktop_installed: !self.desktop.is_empty()
+                && self.binary().is_file()
+                && self.desktop.iter().all(|p| {
+                    read_json(p).unwrap_or_default().pointer(&format!("/mcpServers/{SERVER_NAME}")).is_some()
+                }),
         }
     }
 
@@ -114,7 +131,22 @@ impl ClaudePaths {
         };
         list.retain(|e| !is_ours(e));
         list.push(json!({ "hooks": [{ "type": "command", "command": format!("\"{command}\" hook"), "timeout": 10 }] }));
-        write_json(&self.settings, &settings)
+        write_json(&self.settings, &settings)?;
+
+        // App de Claude de escritorio (lee la configuración al arrancar).
+        for path in &self.desktop {
+            let mut cfg = read_json(path)?;
+            backup(path)?;
+            let obj = as_object(&mut cfg, path)?;
+            let servers = obj.entry("mcpServers").or_insert_with(|| json!({}));
+            let Some(servers) = servers.as_object_mut() else {
+                return Err(AppError::Conflict("mcpServers en la configuración de la app de Claude no es un objeto".into()));
+            };
+            // La app no pasa por una consola: ruta de Windows normal.
+            servers.insert(SERVER_NAME.into(), json!({ "command": self.binary().to_string_lossy(), "args": ["serve", "--app"] }));
+            write_json(path, &cfg)?;
+        }
+        Ok(())
     }
 
     pub fn uninstall(&self) -> AppResult<()> {
@@ -149,6 +181,17 @@ impl ClaudePaths {
                 write_json(&self.settings, &settings)?;
             }
         }
+        for path in self.desktop.iter().filter(|p| p.is_file()) {
+            let mut cfg = read_json(path)?;
+            let removed = cfg
+                .get_mut("mcpServers")
+                .and_then(Value::as_object_mut)
+                .and_then(|m| m.shift_remove(SERVER_NAME))
+                .is_some();
+            if removed {
+                write_json(path, &cfg)?;
+            }
+        }
         // Si Claude Code lo tiene abierto no se puede borrar: no pasa nada,
         // ya no está registrado.
         let _ = std::fs::remove_file(self.binary());
@@ -175,6 +218,51 @@ impl ClaudePaths {
         }
         Ok(())
     }
+}
+
+/// Configuraciones de la app de Claude de escritorio que están en uso.
+///
+/// Las versiones actuales guardan sus datos en
+/// `%LOCALAPPDATA%\Claude-Data\claude_<paquete>\`; si existe, es la buena
+/// (`%APPDATA%\Claude` queda con restos de versiones antiguas). Si no, se usa
+/// la clásica `%APPDATA%\Claude` o la de la versión de la Store
+/// (`%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude`).
+fn desktop_configs() -> Vec<PathBuf> {
+    const FILE: &str = "claude_desktop_config.json";
+    let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+    let appdata = std::env::var_os("APPDATA").map(PathBuf::from);
+    let subdirs = |dir: PathBuf, prefix: &str| -> Vec<PathBuf> {
+        let mut out: Vec<PathBuf> = std::fs::read_dir(&dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().to_lowercase().starts_with(prefix) && e.path().is_dir())
+            .map(|e| e.path())
+            .collect();
+        out.sort();
+        out
+    };
+
+    if let Some(local) = &local {
+        let current: Vec<PathBuf> =
+            subdirs(local.join("Claude-Data"), "claude_").into_iter().map(|d| d.join(FILE)).collect();
+        if !current.is_empty() {
+            return current;
+        }
+    }
+    let mut out = Vec::new();
+    if let Some(dir) = appdata.map(|a| a.join("Claude")).filter(|d| d.is_dir()) {
+        out.push(dir.join(FILE));
+    }
+    if let Some(local) = &local {
+        for pkg in subdirs(local.join("Packages"), "claude_") {
+            let dir = pkg.join("LocalCache").join("Roaming").join("Claude");
+            if dir.is_dir() {
+                out.push(dir.join(FILE));
+            }
+        }
+    }
+    out
 }
 
 fn io(action: &str, e: std::io::Error) -> AppError {
@@ -241,8 +329,11 @@ mod tests {
             state: d.path().join(".claude.json"),
             settings: d.path().join(".claude/settings.json"),
             bin_dir: d.path().join(".nodex/bin"),
+            desktop: vec![d.path().join("Claude/claude_desktop_config.json")],
         };
         std::fs::create_dir_all(d.path().join(".claude")).unwrap();
+        std::fs::create_dir_all(d.path().join("Claude")).unwrap();
+        std::fs::write(&p.desktop[0], r#"{"mcpServers":{"otro":{"command":"b"}},"globalShortcut":"x"}"#).unwrap();
         let state0 = r#"{"userID":"x","mcpServers":{"otro":{"command":"a"}},"projects":{}}"#;
         let settings0 = r#"{"theme":"auto","hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"mio.sh"}]}]}}"#;
         std::fs::write(&p.state, state0).unwrap();
@@ -254,7 +345,10 @@ mod tests {
         p.install(&src).unwrap();
         p.install(&src).unwrap(); // dos veces: no duplica
         let st = p.status(Some(&src));
-        assert!(st.claude_found && st.mcp_installed && st.hook_installed);
+        assert!(st.claude_found && st.mcp_installed && st.hook_installed && st.desktop_installed);
+        let desk: Value = serde_json::from_str(&std::fs::read_to_string(&p.desktop[0]).unwrap()).unwrap();
+        assert_eq!(desk["mcpServers"]["nodex"]["args"][0], "serve");
+        assert!(desk["mcpServers"]["otro"].is_object() && desk["globalShortcut"] == "x");
 
         let state: Value = serde_json::from_str(&std::fs::read_to_string(&p.state).unwrap()).unwrap();
         assert_eq!(state["userID"], "x");
@@ -272,7 +366,9 @@ mod tests {
 
         p.uninstall().unwrap();
         let st = p.status(Some(&src));
-        assert!(!st.mcp_installed && !st.hook_installed && !p.binary().exists());
+        assert!(!st.mcp_installed && !st.hook_installed && !st.desktop_installed && !p.binary().exists());
+        let desk: Value = serde_json::from_str(&std::fs::read_to_string(&p.desktop[0]).unwrap()).unwrap();
+        assert!(desk["mcpServers"].get("nodex").is_none() && desk["mcpServers"]["otro"].is_object());
         let state: Value = serde_json::from_str(&std::fs::read_to_string(&p.state).unwrap()).unwrap();
         assert!(state["mcpServers"].get("nodex").is_none() && state["mcpServers"]["otro"].is_object());
         let settings: Value = serde_json::from_str(&std::fs::read_to_string(&p.settings).unwrap()).unwrap();
@@ -287,6 +383,7 @@ mod tests {
             state: d.path().join(".claude.json"),
             settings: d.path().join("settings.json"),
             bin_dir: d.path().join("bin"),
+            desktop: Vec::new(),
         };
         std::fs::write(&p.state, "{ roto").unwrap();
         let src = d.path().join("src");

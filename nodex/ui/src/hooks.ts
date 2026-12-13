@@ -4,7 +4,8 @@ import { listen } from "@tauri-apps/api/event";
 import { useLocation, useNavigate } from "react-router";
 import { toast } from "@/components/ui";
 import { nodexApi, nk, CHANGED_EVENT } from "./api";
-import type { TreeEntry } from "./types";
+import type { AutoSyncReport, TreeEntry } from "./types";
+import { AUTO_SYNCED_EVENT } from "./autosync";
 import { nodexPath } from "./base";
 import { under, useNodexUi } from "./store";
 
@@ -221,26 +222,22 @@ export function useOpenVault() {
   return { open, pick };
 }
 
-let autoSynced = false;
-
 /**
- * Al abrir NodeX, trae las conversaciones nuevas de Claude Code. Solo si el
- * usuario ya las exportó alguna vez desde Chats (nunca se importan sin pedirlo).
+ * Refleja en la vista lo que trae la sincronización automática
+ * (`startAutoSync`): refresca los datos y avisa de las exportaciones de
+ * claude.ai importadas desde Descargas.
  */
-export function useAutoSyncClaude(ready: boolean) {
+export function useAutoSyncUpdates() {
   const qc = useQueryClient();
   useEffect(() => {
-    if (!ready || autoSynced) return;
-    autoSynced = true;
-    void (async () => {
-      try {
-        const st = await nodexApi.chatsStatus();
-        if (st.claudeCodeSynced == null || !st.claudeCodeAvailable) return;
-        const r = await nodexApi.syncClaudeCode();
-        if (r.created || r.updated) void qc.invalidateQueries({ queryKey: nk.all });
-      } catch (e) {
-        console.warn("NodeX: no se pudo sincronizar Claude Code", e);
+    const on = (e: Event) => {
+      const r = (e as CustomEvent<AutoSyncReport>).detail;
+      void qc.invalidateQueries({ queryKey: nk.all });
+      for (const x of r.exports) {
+        toast.success("Chats de Claude importados", `${x.report.created} nuevos y ${x.report.updated} actualizados desde «${x.file}».`);
       }
-    })();
-  }, [ready, qc]);
+    };
+    window.addEventListener(AUTO_SYNCED_EVENT, on);
+    return () => window.removeEventListener(AUTO_SYNCED_EVENT, on);
+  }, [qc]);
 }

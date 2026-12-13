@@ -148,3 +148,105 @@ mod tests {
         assert!(import(&vault, &tmp.path().join("no.zip")).is_err());
     }
 }
+
+/// Resumen de una conversación de la app de Claude, guardado por Claude
+/// mismo con la herramienta `save_chat` de nodex-mcp (la app no guarda los
+/// chats en el PC; la exportación trae luego el texto completo).
+#[derive(Debug, Clone)]
+pub struct ChatSummary {
+    /// Id devuelto la primera vez: con él, la misma conversación se actualiza.
+    pub id: Option<String>,
+    pub title: String,
+    /// Lo que pidió el usuario, en una o dos frases.
+    pub request: String,
+    /// Resumen en Markdown: qué se hizo, decisiones, resultados.
+    pub summary: String,
+    /// Temas o notas relacionadas: se enlazan como `[[tema]]`.
+    pub topics: Vec<String>,
+}
+
+/// Carpeta (dentro de `Chats/Claude/claude.ai`) de los resúmenes.
+pub const SUMMARIES: &str = "Resúmenes de la app";
+
+/// Guarda (o actualiza) un resumen. Devuelve (id, ruta de la nota).
+pub fn save_summary(root: &Path, s: &ChatSummary) -> AppResult<(String, String)> {
+    let title = s.title.trim();
+    if title.is_empty() || s.summary.trim().is_empty() {
+        return Err(AppError::InvalidInput("Faltan el título o el resumen".into()));
+    }
+    let now = chrono::Local::now().timestamp_millis();
+    let id = s
+        .id
+        .as_deref()
+        .map(str::trim)
+        .filter(|i| i.starts_with("app-") && i.len() <= 40 && i.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("app-{now:x}"));
+    let mut text = s.summary.trim().to_string();
+    let topics: Vec<String> = s
+        .topics
+        .iter()
+        .map(|t| t.trim().trim_start_matches("[[").trim_end_matches("]]").replace(['[', ']', '|', '\n'], ""))
+        .filter(|t| !t.is_empty())
+        .take(12)
+        .collect();
+    if !topics.is_empty() {
+        let links: Vec<String> = topics.iter().map(|t| format!("[[{t}]]")).collect();
+        text.push_str(&format!("\n\n**Temas:** {}", links.join(" · ")));
+    }
+    let mut messages = Vec::new();
+    if !s.request.trim().is_empty() {
+        messages.push(Msg { user: true, at: Some(now), text: s.request.trim().to_string() });
+    }
+    messages.push(Msg { user: false, at: Some(now), text });
+
+    let mut w = Writer::new(root);
+    // La fecha de inicio es la de la primera vez que se guardó.
+    let started = w.started(Source::ClaudeAi, &id).unwrap_or(now);
+    let c = Conversation {
+        source: Source::ClaudeAi,
+        id: id.clone(),
+        title: title_from(title),
+        project: Some(SUMMARIES.to_string()),
+        cwd: None,
+        model: None,
+        started,
+        ended: now,
+        messages,
+    };
+    w.write(&c, &now.to_string())?;
+    let path = w.path_of(Source::ClaudeAi, &id).unwrap_or_default();
+    w.finish(None)?;
+    Ok((id, path))
+}
+
+#[cfg(test)]
+mod summary_tests {
+    use super::*;
+
+    #[test]
+    fn saves_and_updates_a_summary() {
+        let d = tempfile::tempdir().unwrap();
+        let s = ChatSummary {
+            id: None,
+            title: "Configurar Nginx".into(),
+            request: "Cómo pongo Nginx delante de mi app".into(),
+            summary: "Proxy inverso en el puerto 80 hacia el 3000.".into(),
+            topics: vec!["Nginx".into(), "[[Servidor casero]]".into()],
+        };
+        let (id, path) = save_summary(d.path(), &s).unwrap();
+        assert!(id.starts_with("app-"));
+        assert!(path.starts_with("Chats/Claude/claude.ai/Resúmenes de la app/"), "{path}");
+        let body = std::fs::read_to_string(d.path().join(&path)).unwrap();
+        assert!(body.contains("fuente: claude-ai") && body.contains("[[Servidor casero]]") && body.contains("puerto 80"), "{body}");
+
+        // Con el mismo id se actualiza la misma nota.
+        let again = ChatSummary { id: Some(id.clone()), summary: "Ahora también con HTTPS.".into(), ..s };
+        let (id2, path2) = save_summary(d.path(), &again).unwrap();
+        assert_eq!((id2, path2.clone()), (id, path));
+        assert!(std::fs::read_to_string(d.path().join(&path2)).unwrap().contains("HTTPS"));
+        // Un id inventado no se usa tal cual.
+        let bad = ChatSummary { id: Some("../../x".into()), ..again };
+        assert!(save_summary(d.path(), &bad).unwrap().0.starts_with("app-"));
+    }
+}

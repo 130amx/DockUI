@@ -94,6 +94,7 @@ pub fn run() {
             nodex::nodex_save_dockly_chats,
             nodex::nodex_search,
             nodex::nodex_related,
+            nodex::nodex_auto_sync,
             nodex::nodex_claude_status,
             nodex::nodex_claude_install,
             nodex::nodex_claude_uninstall,

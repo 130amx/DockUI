@@ -20,3 +20,5 @@ export type { Backlink } from "./types/generated/Backlink";
 export type { NodexSettings } from "./types/generated/NodexSettings";
 export type { Template } from "./types/generated/Template";
 export type { NoteContext } from "./types/generated/NoteContext";
+export type { AutoSyncReport } from "./types/generated/AutoSyncReport";
+export type { ExportImport } from "./types/generated/ExportImport";

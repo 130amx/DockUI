@@ -13,6 +13,8 @@ export interface GraphSettings {
   showAttachments: boolean;
   showMissing: boolean;
   showOrphans: boolean;
+  /** Separa en zonas propias los chats de claude.ai, Claude Code y Dockly. */
+  separateSources: boolean;
   // Grupos (el primero que coincide decide el color)
   groups: GraphGroup[];
   // Visualización
@@ -40,7 +42,8 @@ interface GraphStore extends GraphSettings {
 
 export const DEFAULT_GROUPS: GraphGroup[] = [
   { id: "g-index", query: "tipo:índice", color: "#facc15" },
-  { id: "g-claude", query: "path:Chats/Claude", color: "#e07a52" },
+  { id: "g-claude-code", query: 'path:"Chats/Claude/Claude Code"', color: "#e07a52" },
+  { id: "g-claude-ai", query: "path:Chats/Claude/claude.ai", color: "#f472b6" },
   { id: "g-dockly", query: "path:Chats/Dockly", color: "#8b7cf6" },
 ];
 
@@ -56,6 +59,7 @@ export const useGraphSettings = create<GraphStore>()(
       showAttachments: true,
       showMissing: false,
       showOrphans: true,
+      separateSources: true,
       groups: DEFAULT_GROUPS,
       ...DISPLAY,
       ...FORCES,
@@ -75,9 +79,20 @@ export const useGraphSettings = create<GraphStore>()(
     }),
     {
       name: "nodex-graph",
-      version: 1,
-      // v0 tenía un umbral de nombres demasiado alto: casi no se veían.
-      migrate: (old, version) => (version < 1 ? { ...(old as GraphSettings), textFade: DISPLAY.textFade } : old) as GraphStore,
+      version: 2,
+      migrate: (old, version) => {
+        let s = old as GraphSettings;
+        // v0 tenía un umbral de nombres demasiado alto: casi no se veían.
+        if (version < 1) s = { ...s, textFade: DISPLAY.textFade };
+        // v2: claude.ai y Claude Code tienen color propio (antes, uno para los dos).
+        if (version < 2) {
+          const groups = s.groups.flatMap((g) =>
+            g.id === "g-claude" && g.query === "path:Chats/Claude" ? DEFAULT_GROUPS.filter((d) => d.id.startsWith("g-claude")) : [g],
+          );
+          s = { ...s, groups, separateSources: true };
+        }
+        return s as GraphStore;
+      },
     },
   ),
 );

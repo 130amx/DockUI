@@ -32,7 +32,7 @@ Si tienes las dos, Dockly muestra tus notas de NodeX en un apartado propio y gua
 | --- | --- |
 | **Dashboard** | Muestra el estado de Docker y el uso de CPU y memoria en directo. Si Docker Desktop está cerrado, lo arranca. |
 | **Contenedores** | Iniciar, detener, reiniciar, pausar, crear y eliminar contenedores. Incluye logs en directo y una shell dentro del contenedor. |
-| **Chat** | Conversa con tus modelos de IA locales (Ollama o Docker Model Runner). |
+| **Chat** | Conversa con tus modelos de IA locales (Ollama o Docker Model Runner). Con NodeX, consulta tus notas antes de responder y te dice cuáles usó. |
 | **NodeX** *(extensión)* | Tus notas de NodeX dentro de Dockly. Necesita NodeX instalado. |
 | **Hugging Face** *(extensión)* | Busca modelos GGUF y descárgalos a Ollama. |
 | **Imágenes, Volúmenes, Redes, Terminal** *(avanzado)* | Gestión completa. Se activan en Ajustes → Opciones avanzadas. |
@@ -44,12 +44,16 @@ Todas las acciones destructivas piden confirmación. Dockly no guarda credencial
 - **Tus notas son tuyas.** Son archivos `.md` normales en la carpeta que elijas: puedes abrirlas con cualquier editor o sincronizarlas con OneDrive, Git, etc.
 - **Editor** con guardado automático, `[[enlaces]]` entre notas, `#etiquetas`, modo lectura (Ctrl+E) y enlaces entrantes.
 - **Búsqueda global** (Ctrl+K) y **paleta de comandos** (Ctrl+P).
-- **Grafo** de tus notas con filtros, grupos de colores y fuerzas ajustables.
+- **Grafo** de tus notas con filtros, grupos de colores y fuerzas ajustables. Los chats de Claude Code, la app de Claude y Dockly salen en zonas separadas.
 - **Plantillas** con variables (`{{title}}`, `{{date}}`…) y **nota diaria**.
-- **Chats:** guarda tus conversaciones de Claude Code, de claude.ai (importando su exportación en ZIP) y del Chat de Dockly como notas.
-- **Conexión con Claude Code:** pulsa *Conectar* en NodeX → Chats o en los Ajustes de NodeX. Entonces:
-  - antes de cada pregunta, Claude recibe las notas relacionadas;
-  - Claude tiene herramientas para buscar, leer y crear notas. Nunca borra ni reescribe las que ya tienes.
+- **Chats:** todo lo que hablas con Claude y con Dockly queda como notas, solo:
+  - **Claude Code:** se copia cada minuto mientras NodeX o Dockly están abiertos.
+  - **Chat de Dockly:** se guarda al terminar cada respuesta.
+  - **App de Claude / claude.ai:** sus chats viven en la nube. Con NodeX conectado, Claude guarda un resumen de cada conversación; y si descargas la exportación oficial (Ajustes → Privacidad → Exportar datos) en tu carpeta Descargas, NodeX la importa sola con el historial completo.
+- **Conexión con Claude:** pulsa *Conectar* en NodeX → Chats o en los Ajustes de NodeX. Funciona con Claude Code y con la app de Claude de escritorio (reiníciala después). Entonces:
+  - antes de cada pregunta, Claude Code recibe las notas relacionadas;
+  - Claude tiene herramientas para buscar, leer y crear notas. Nunca borra ni reescribe las que ya tienes;
+  - en la app de Claude, además, guarda un resumen de cada conversación.
 
   *Desconectar* quita solo lo que añadió NodeX. Antes de cambiar la configuración de Claude, guarda una copia de seguridad.
 

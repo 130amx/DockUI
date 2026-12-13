@@ -5,7 +5,7 @@ import { Spinner } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { nodexHost, nodexPath } from "./base";
 import { toast } from "@/components/ui";
-import { useAutoSyncClaude, useNodexLive, useNodexStatus } from "./hooks";
+import { useAutoSyncUpdates, useNodexLive, useNodexStatus } from "./hooks";
 import { useNodexUi } from "./store";
 import { Explorer } from "./explorer/Explorer";
 import { VaultSetup } from "./VaultSetup";
@@ -19,7 +19,7 @@ import { CommandPalette } from "./palette/CommandPalette";
 export function NodexLayout() {
   const status = useNodexStatus();
   useNodexLive();
-  useAutoSyncClaude(!!status.data?.vault);
+  useAutoSyncUpdates();
   const explorerOpen = useNodexUi((s) => s.explorerOpen);
   const toggleExplorer = useNodexUi((s) => s.toggleExplorer);
   const openSearch = useNodexUi((s) => s.openSearch);

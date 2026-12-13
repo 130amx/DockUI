@@ -131,6 +131,13 @@ pub async fn nodex_sync_claude_code(nodex: State<'_, Arc<Nodex>>) -> AppResult<S
     blocking(move || n.sync_claude_code()).await
 }
 
+/// Sincronización automática (la app la llama cada minuto).
+#[tauri::command]
+pub async fn nodex_auto_sync(nodex: State<'_, Arc<Nodex>>) -> AppResult<crate::chats::AutoSyncReport> {
+    let n = nodex.inner().clone();
+    blocking(move || n.auto_sync()).await
+}
+
 #[tauri::command]
 pub async fn nodex_import_claude_ai(nodex: State<'_, Arc<Nodex>>, file: String) -> AppResult<SyncReport> {
     let n = nodex.inner().clone();

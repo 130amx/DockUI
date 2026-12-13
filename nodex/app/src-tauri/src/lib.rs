@@ -66,6 +66,7 @@ pub fn run() {
             nx::nodex_save_dockly_chats,
             nx::nodex_search,
             nx::nodex_related,
+            nx::nodex_auto_sync,
             nx::nodex_claude_status,
             nx::nodex_claude_install,
             nx::nodex_claude_uninstall,

@@ -90,6 +90,9 @@ export function ChatsView() {
                 {st.claudeCodeSynced ? <> · última vez {fmt.format(st.claudeCodeSynced)}</> : null}
               </p>
             )}
+            {st?.claudeCodeSynced != null && (
+              <p className="text-2xs text-fg-faint">Se actualiza solo cada minuto mientras NodeX o Dockly están abiertos.</p>
+            )}
             <Button
               variant="primary"
               size="sm"
@@ -110,13 +113,22 @@ export function ChatsView() {
         <Card>
           <CardHeader
             title="claude.ai y app de Claude"
-            description="Los chats normales de Claude se guardan en la nube, no en tu PC. Se importan desde su exportación oficial."
+            description="Los chats normales de Claude se guardan en la nube, no en tu PC. Llegan a NodeX de dos formas."
           />
           <div className="space-y-3 px-4 pb-4">
+            <p className="text-xs font-medium text-fg">Desde ahora: un resumen de cada chat</p>
+            <p className="text-xs text-fg-muted">
+              Con NodeX conectado a Claude (arriba), Claude guarda un resumen de cada conversación en{" "}
+              <code>Resúmenes de la app</code>.
+            </p>
+            <p className="pt-1 text-xs font-medium text-fg">Todo tu historial, completo</p>
             <ol className="list-decimal space-y-1 pl-4 text-xs text-fg-muted">
               <li>En claude.ai: Ajustes → Privacidad → Exportar datos.</li>
               <li>Te llegará un correo con un enlace para descargar un .zip.</li>
-              <li>Impórtalo aquí. Reimportar uno más nuevo actualiza sin duplicar.</li>
+              <li>
+                Descárgalo en tu carpeta <b className="text-fg">Descargas</b>: NodeX lo importa solo en un minuto. También puedes
+                importarlo aquí. Uno más nuevo actualiza sin duplicar.
+              </li>
             </ol>
             {st && st.claudeAi > 0 && (
               <p className="text-xs text-fg-muted">

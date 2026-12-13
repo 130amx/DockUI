@@ -12,4 +12,12 @@ binary: string,
 /**
  * La app trae `nodex-mcp` para poder instalarlo.
  */
-sourceAvailable: boolean, };
+sourceAvailable: boolean, 
+/**
+ * La app de Claude de escritorio está instalada.
+ */
+desktopFound: boolean, 
+/**
+ * NodeX está registrado en la app de Claude.
+ */
+desktopInstalled: boolean, };

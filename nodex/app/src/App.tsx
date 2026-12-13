@@ -7,6 +7,10 @@ import { useNodexUi } from "@nodex/store";
 import { noteHref } from "@nodex/hooks";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { startAutoSync } from "@nodex/autosync";
+
+// Claude Code y las exportaciones de claude.ai entran solas en NodeX.
+startAutoSync();
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 2_000 } },
