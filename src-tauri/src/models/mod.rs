@@ -1,0 +1,18 @@
+//! DTOs que cruzan la frontera IPC. Cada uno genera su tipo TypeScript con ts-rs
+//! (`cargo test export_bindings` → src/types/generated).
+
+pub mod chat;
+pub mod containers;
+pub mod huggingface;
+pub mod images;
+pub mod storage;
+pub mod terminal;
+pub mod system;
+
+pub use chat::*;
+pub use containers::*;
+pub use huggingface::*;
+pub use images::*;
+pub use storage::*;
+pub use terminal::*;
+pub use system::*;

@@ -1,0 +1,63 @@
+//! Comandos IPC del sistema y el dashboard. Solo traducen: la lógica vive en `docker/`.
+
+use std::sync::Arc;
+
+use tauri::ipc::Channel;
+use tauri::State;
+
+use crate::docker::{stats::StatsHub, supervisor::Engine, system};
+use crate::error::{AppError, AppResult};
+use crate::models::{DashboardSummary, EngineStatus, ResourceSample};
+use crate::settings::{Settings, SettingsStore};
+
+#[tauri::command]
+pub fn get_engine_status(engine: State<'_, Arc<Engine>>) -> EngineStatus {
+    engine.status()
+}
+
+#[tauri::command]
+pub async fn retry_connection(engine: State<'_, Arc<Engine>>) -> AppResult<EngineStatus> {
+    Ok(engine.retry().await)
+}
+
+/// Abre Docker Desktop desde su ruta de instalación estándar (sin argumentos del usuario).
+#[tauri::command]
+pub fn launch_docker_desktop(engine: State<'_, Arc<Engine>>) -> AppResult<()> {
+    engine.launch_docker_desktop()
+}
+
+#[tauri::command]
+pub fn get_settings(store: State<'_, Arc<SettingsStore>>) -> Settings {
+    store.get()
+}
+
+#[tauri::command]
+pub fn set_settings(store: State<'_, Arc<SettingsStore>>, mut settings: Settings) -> AppResult<Settings> {
+    // El vault de NodeX solo se cambia con `nodex_open_vault` (que lo valida);
+    // aquí se conserva aunque la interfaz envíe una copia antigua de los ajustes.
+    settings.nodex_vault = store.get().nodex_vault;
+    store
+        .set(settings)
+        .map_err(|e| AppError::Internal(format!("No se pudieron guardar los ajustes: {e}")))?;
+    Ok(store.get())
+}
+
+#[tauri::command]
+pub async fn get_dashboard_summary(engine: State<'_, Arc<Engine>>) -> AppResult<DashboardSummary> {
+    let docker = engine.client().await?;
+    system::dashboard_summary(&docker).await
+}
+
+#[tauri::command]
+pub fn subscribe_resource_stats(
+    hub: State<'_, Arc<StatsHub>>,
+    engine: State<'_, Arc<Engine>>,
+    channel: Channel<ResourceSample>,
+) -> u32 {
+    hub.subscribe(engine.inner().clone(), channel)
+}
+
+#[tauri::command]
+pub fn unsubscribe_resource_stats(hub: State<'_, Arc<StatsHub>>, id: u32) {
+    hub.unsubscribe(id);
+}

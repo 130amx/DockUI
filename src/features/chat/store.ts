@@ -1,0 +1,219 @@
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+import { api } from "@/lib/ipc";
+import { registerChatBridge, saveToNodex } from "./nodex";
+import type { AiModel, ChatMessage, ChatStats } from "@/types";
+
+export interface UiMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  status?: "streaming" | "done" | "stopped" | "error";
+  stats?: ChatStats | null;
+  error?: string;
+}
+
+export interface Conversation {
+  id: string;
+  title: string;
+  modelId: string | null;
+  modelName: string | null;
+  messages: UiMessage[];
+  updatedAt: number;
+}
+
+interface ChatState {
+  conversations: Conversation[];
+  activeId: string | null;
+  /** Último modelo elegido: se usa por defecto en conversaciones nuevas. */
+  preferredModelId: string | null;
+  /** Conversaciones con una respuesta en curso (no se guarda). */
+  streaming: Record<string, true>;
+
+  newConversation: () => void;
+  select: (id: string) => void;
+  remove: (id: string) => void;
+  setModel: (model: AiModel) => void;
+  send: (text: string, model: AiModel) => Promise<void>;
+  stop: (conversationId: string) => void;
+}
+
+const MAX_CONVERSATIONS = 50;
+const FLUSH_MS = 50;
+
+const uid = () => crypto.randomUUID();
+
+/** Funciones para detener las respuestas en curso, por conversación. */
+const cancels = new Map<string, () => void>();
+
+/** Quita el razonamiento (<think>…</think>) antes de reenviar el historial al modelo. */
+function stripThinking(text: string): string {
+  return text.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
+}
+
+export const useChat = create<ChatState>()(
+  persist(
+    (set, get) => {
+      const patchConversation = (id: string, fn: (c: Conversation) => Conversation) =>
+        set((s) => ({
+          conversations: s.conversations.map((c) => (c.id === id ? fn(c) : c)),
+        }));
+
+      const patchMessage = (convId: string, msgId: string, fn: (m: UiMessage) => UiMessage) =>
+        patchConversation(convId, (c) => ({
+          ...c,
+          updatedAt: Date.now(),
+          messages: c.messages.map((m) => (m.id === msgId ? fn(m) : m)),
+        }));
+
+      const finish = (convId: string) => {
+        cancels.delete(convId);
+        set((s) => {
+          const { [convId]: _, ...rest } = s.streaming;
+          return { streaming: rest };
+        });
+        void saveToNodex(get().conversations.find((c) => c.id === convId));
+      };
+
+      return {
+        conversations: [],
+        activeId: null,
+        preferredModelId: null,
+        streaming: {},
+
+        newConversation: () => set({ activeId: null }),
+
+        select: (id) => set({ activeId: id }),
+
+        remove: (id) => {
+          cancels.get(id)?.();
+          finish(id);
+          set((s) => ({
+            conversations: s.conversations.filter((c) => c.id !== id),
+            activeId: s.activeId === id ? null : s.activeId,
+          }));
+        },
+
+        setModel: (model) => {
+          set({ preferredModelId: model.id });
+          const { activeId } = get();
+          if (activeId) {
+            patchConversation(activeId, (c) => ({ ...c, modelId: model.id, modelName: model.name }));
+          }
+        },
+
+        send: async (text, model) => {
+          const content = text.trim();
+          if (!content) return;
+
+          // Crea la conversación si es la primera pregunta.
+          let convId = get().activeId;
+          if (!convId || !get().conversations.some((c) => c.id === convId)) {
+            convId = uid();
+            const conv: Conversation = {
+              id: convId,
+              title: content.length > 48 ? `${content.slice(0, 48)}…` : content,
+              modelId: model.id,
+              modelName: model.name,
+              messages: [],
+              updatedAt: Date.now(),
+            };
+            set((s) => ({
+              conversations: [conv, ...s.conversations].slice(0, MAX_CONVERSATIONS),
+              activeId: convId,
+            }));
+          }
+          const id = convId;
+          if (get().streaming[id]) return;
+
+          const history = get().conversations.find((c) => c.id === id)?.messages ?? [];
+          const payload: ChatMessage[] = [
+            ...history
+              .filter((m) => m.status !== "error" && m.content.trim())
+              .map((m) => ({ role: m.role, content: m.role === "assistant" ? stripThinking(m.content) : m.content })),
+            { role: "user", content },
+          ];
+
+          const userMsg: UiMessage = { id: uid(), role: "user", content };
+          const reply: UiMessage = { id: uid(), role: "assistant", content: "", status: "streaming" };
+          patchConversation(id, (c) => ({
+            ...c,
+            modelId: model.id,
+            modelName: model.name,
+            updatedAt: Date.now(),
+            messages: [...c.messages, userMsg, reply],
+          }));
+          set((s) => ({ streaming: { ...s.streaming, [id]: true }, preferredModelId: model.id }));
+
+          // Los tokens se agrupan y se aplican cada 50 ms.
+          let buffer = "";
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const flush = () => {
+            timer = undefined;
+            if (!buffer) return;
+            const chunk = buffer;
+            buffer = "";
+            patchMessage(id, reply.id, (m) => ({ ...m, content: m.content + chunk }));
+          };
+
+          try {
+            const cancel = await api.ai.chat(model.id, payload, (c) => {
+              if (c.type === "delta") {
+                buffer += c.text;
+                timer ??= setTimeout(flush, FLUSH_MS);
+              } else {
+                clearTimeout(timer);
+                flush();
+                patchMessage(id, reply.id, (m) =>
+                  c.type === "done"
+                    ? { ...m, status: "done", stats: c.stats }
+                    : { ...m, status: "error", error: c.message },
+                );
+                finish(id);
+              }
+            });
+            // Si la respuesta ya terminó antes de recibir la función, no se guarda.
+            if (get().streaming[id]) cancels.set(id, cancel);
+          } catch (e) {
+            patchMessage(id, reply.id, (m) => ({ ...m, status: "error", error: (e as Error).message }));
+            finish(id);
+          }
+        },
+
+        stop: (conversationId) => {
+          cancels.get(conversationId)?.();
+          set((s) => ({
+            conversations: s.conversations.map((c) =>
+              c.id !== conversationId
+                ? c
+                : {
+                    ...c,
+                    messages: c.messages.map((m) => (m.status === "streaming" ? { ...m, status: "stopped" } : m)),
+                  },
+            ),
+          }));
+          finish(conversationId);
+        },
+      };
+    },
+    {
+      name: "dockly-chat",
+      version: 1,
+      // Las respuestas en curso no sobreviven a un reinicio.
+      partialize: (s) => ({
+        conversations: s.conversations,
+        activeId: s.activeId,
+        preferredModelId: s.preferredModelId,
+      }),
+      onRehydrateStorage: () => (state) => {
+        if (!state) return;
+        state.conversations = state.conversations.map((c) => ({
+          ...c,
+          messages: c.messages.map((m) => (m.status === "streaming" ? { ...m, status: "stopped" } : m)),
+        }));
+      },
+    },
+  ),
+);
+
+registerChatBridge(() => useChat.getState().conversations);

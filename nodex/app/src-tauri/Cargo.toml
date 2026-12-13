@@ -1,0 +1,19 @@
+[package]
+name = "nodex"
+version = "0.1.0"
+description = "NodeX — Connect your knowledge."
+edition = "2021"
+publish = false
+
+[lib]
+name = "nodex_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+nodex-core = { path = "../../core", features = ["tauri"] }
+tauri.workspace = true
+tauri-plugin-dialog.workspace = true
+tauri-plugin-single-instance = "2"

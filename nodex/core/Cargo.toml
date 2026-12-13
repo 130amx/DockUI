@@ -1,0 +1,26 @@
+[package]
+name = "nodex-core"
+version = "0.1.0"
+description = "Núcleo de NodeX: vault Markdown, índice de búsqueda, chats, grafo y conexión con Claude. Lo usan NodeX, Dockly y nodex-mcp."
+edition = "2021"
+publish = false
+
+[features]
+# Comandos IPC y eventos para apps Tauri (NodeX y Dockly).
+tauri = ["dep:tauri"]
+
+[dependencies]
+serde.workspace = true
+# preserve_order: al editar la configuración de Claude se respeta el orden de las claves.
+serde_json = { workspace = true, features = ["preserve_order"] }
+thiserror.workspace = true
+ts-rs.workspace = true
+trash = "5"
+tauri = { workspace = true, optional = true }
+notify = "9.0.0"
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,194 @@
+@import "tailwindcss";
+/* Interfaz de NodeX (compartida con la app NodeX). */
+@source "..";
+@source "../../nodex/ui/src";
+@source "../../nodex/app/src";
+
+/* Tema por atributo data-theme en <html> (dark por defecto). */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* ── Tokens semánticos (ver docs/ARCHITECTURE.md §4) ─────────────────── */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #0a0a0b;
+  --subtle: #111113;
+  --surface: #161618;
+  --surface-hover: #1c1c1f;
+  --line: #232326;
+  --line-strong: #2e2e32;
+  --fg: #ededef;
+  --fg-muted: #a1a1aa;
+  --fg-faint: #6b6b74;
+  --accent: #8b7cf6;
+  --accent-muted: #8b7cf61f;
+  --success: #3dd68c;
+  --warning: #f5b544;
+  --danger: #f2555a;
+  --neutral: #71717a;
+  --overlay: #000000b3;
+  --shadow-pop: 0 12px 32px -8px #00000099, 0 0 0 1px #ffffff0d;
+  /* NodeX: color del conocimiento (enlaces, etiquetas, grafo) */
+  --knowledge: #5eead4;
+  --knowledge-muted: #2dd4bf1a;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --canvas: #ffffff;
+  --subtle: #fafafa;
+  --surface: #ffffff;
+  --surface-hover: #f4f4f5;
+  --line: #e4e4e7;
+  --line-strong: #d4d4d8;
+  --fg: #18181b;
+  --fg-muted: #52525b;
+  --fg-faint: #a1a1aa;
+  --accent: #6d5df0;
+  --accent-muted: #6d5df014;
+  --success: #16a34a;
+  --warning: #d97706;
+  --danger: #dc2626;
+  --neutral: #a1a1aa;
+  --overlay: #18181b66;
+  --shadow-pop: 0 12px 32px -8px #18181b33, 0 0 0 1px #18181b0d;
+  --knowledge: #0f766e;
+  --knowledge-muted: #0d948814;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-subtle: var(--subtle);
+  --color-surface: var(--surface);
+  --color-surface-hover: var(--surface-hover);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-faint: var(--fg-faint);
+  --color-accent: var(--accent);
+  --color-accent-muted: var(--accent-muted);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-neutral: var(--neutral);
+  --color-overlay: var(--overlay);
+  --color-knowledge: var(--knowledge);
+  --color-knowledge-muted: var(--knowledge-muted);
+  --shadow-pop: var(--shadow-pop);
+
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
+  --text-3xl: 32px;
+
+  --ease-out-soft: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    margin: 0;
+    background: var(--canvas);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+    user-select: none;
+    cursor: default;
+  }
+  /* El texto seleccionable se activa explícitamente con .selectable */
+  .selectable,
+  input,
+  textarea {
+    user-select: text;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--accent-muted);
+  }
+  /* Scrollbars discretos */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--line-strong);
+    border-radius: 999px;
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes sheet-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes shimmer {
+  from {
+    background-position: -200% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
+@keyframes pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 45%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+
+@utility animate-enter {
+  animation: fade-in 240ms var(--ease-out-soft) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}

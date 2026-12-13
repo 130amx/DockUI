@@ -1,0 +1,212 @@
+import { useEffect, useMemo, useRef } from "react";
+import { MessageSquarePlus, Trash2, TriangleAlert } from "lucide-react";
+import { LogoMark, Spinner } from "@/components/ui";
+import { cn } from "@/lib/cn";
+import { formatRelative } from "@/lib/format";
+import type { AiModel } from "@/types";
+import { Composer } from "./Composer";
+import { MessageContent } from "./MessageContent";
+import { ModelPicker } from "./ModelPicker";
+import { useChat, type UiMessage } from "./store";
+import { useAiModels } from "./useAiModels";
+
+function ConversationList() {
+  const conversations = useChat((s) => s.conversations);
+  const activeId = useChat((s) => s.activeId);
+  const streaming = useChat((s) => s.streaming);
+  const { newConversation, select, remove } = useChat.getState();
+
+  return (
+    <aside className="hidden w-60 shrink-0 flex-col border-r border-line bg-subtle/50 md:flex">
+      <div className="p-3">
+        <button
+          onClick={newConversation}
+          className="flex h-8 w-full items-center gap-2 rounded-md border border-line-strong bg-surface px-3 text-sm font-medium text-fg transition-colors duration-120 hover:bg-surface-hover"
+        >
+          <MessageSquarePlus size={14} strokeWidth={1.75} />
+          Nueva conversación
+        </button>
+      </div>
+      <div className="flex-1 overflow-y-auto px-2 pb-3">
+        {conversations.length === 0 ? (
+          <p className="px-2.5 py-2 text-xs text-fg-faint">Tus conversaciones aparecerán aquí.</p>
+        ) : (
+          conversations.map((c) => (
+            <div
+              key={c.id}
+              className={cn(
+                "group relative mb-0.5 flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 transition-colors duration-120",
+                c.id === activeId ? "bg-surface-hover" : "hover:bg-surface-hover/60",
+              )}
+              onClick={() => select(c.id)}
+            >
+              <div className="min-w-0 flex-1">
+                <div className={cn("truncate text-sm", c.id === activeId ? "text-fg" : "text-fg-muted")}>{c.title}</div>
+                <div className="truncate text-2xs text-fg-faint">
+                  {c.modelName ?? "—"} · {formatRelative(c.updatedAt / 1000)}
+                </div>
+              </div>
+              {streaming[c.id] ? (
+                <Spinner size={12} className="shrink-0 text-fg-faint" />
+              ) : (
+                <button
+                  title="Eliminar conversación"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    remove(c.id);
+                  }}
+                  className="flex size-6 shrink-0 items-center justify-center rounded text-fg-faint opacity-0 transition-opacity group-hover:opacity-100 hover:text-danger"
+                >
+                  <Trash2 size={13} />
+                </button>
+              )}
+            </div>
+          ))
+        )}
+      </div>
+    </aside>
+  );
+}
+
+function Message({ m }: { m: UiMessage }) {
+  if (m.role === "user") {
+    return (
+      <div className="flex justify-end">
+        <div className="selectable max-w-[80%] rounded-2xl rounded-br-md bg-surface-hover px-4 py-2.5 text-sm whitespace-pre-wrap text-fg">
+          {m.content}
+        </div>
+      </div>
+    );
+  }
+  const waiting = m.status === "streaming" && !m.content;
+  return (
+    <div className="text-sm leading-relaxed text-fg">
+      {waiting ? (
+        <div className="flex items-center gap-2 text-xs text-fg-faint">
+          <Spinner size={12} /> Cargando el modelo…
+        </div>
+      ) : (
+        <MessageContent content={m.content} />
+      )}
+      {m.status === "streaming" && m.content && (
+        <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse rounded-sm bg-fg-muted align-text-bottom" />
+      )}
+      {m.status === "error" && (
+        <div className="mt-2 flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger">
+          <TriangleAlert size={13} className="mt-px shrink-0" />
+          <span className="selectable">{m.error}</span>
+        </div>
+      )}
+      {m.status === "stopped" && <div className="mt-2 text-2xs text-fg-faint">Respuesta detenida</div>}
+      {m.status === "done" && m.stats && (
+        <div className="mt-2 font-mono text-2xs text-fg-faint">
+          {m.stats.tokens} tokens
+          {m.stats.tokensPerSecond ? ` · ${m.stats.tokensPerSecond.toFixed(1)} tok/s` : ""}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function ChatPage() {
+  const conversations = useChat((s) => s.conversations);
+  const activeId = useChat((s) => s.activeId);
+  const preferredModelId = useChat((s) => s.preferredModelId);
+  const streaming = useChat((s) => (activeId ? !!s.streaming[activeId] : false));
+  const { send, stop, setModel } = useChat.getState();
+  const models = useAiModels();
+
+  const conversation = conversations.find((c) => c.id === activeId) ?? null;
+  const available = models.data?.models ?? [];
+
+  // Modelo: el de la conversación, si no el último usado, si no el primero detectado.
+  const selected: AiModel | null = useMemo(() => {
+    const byId = (id: string | null | undefined) => available.find((m) => m.id === id);
+    return byId(conversation?.modelId) ?? byId(preferredModelId) ?? available[0] ?? null;
+  }, [available, conversation?.modelId, preferredModelId]);
+  const modelMissing = !!conversation?.modelId && !available.some((m) => m.id === conversation.modelId);
+
+  // Desplazamiento automático mientras llega la respuesta (si el usuario está abajo).
+  const scroller = useRef<HTMLDivElement>(null);
+  const lastContent = conversation?.messages.at(-1)?.content;
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 160) el.scrollTop = el.scrollHeight;
+  }, [lastContent, conversation?.messages.length]);
+  useEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
+  }, [activeId]);
+
+  const picker = (
+    <ModelPicker
+      data={models.data}
+      loading={models.isPending}
+      refreshing={models.isFetching}
+      onRefresh={() => void models.refetch()}
+      selected={selected}
+      onSelect={setModel}
+      disabled={streaming}
+    />
+  );
+
+  const composer = (
+    <Composer
+      autoFocus
+      streaming={streaming}
+      canSend={!!selected}
+      onSend={(text) => selected && void send(text, selected)}
+      onStop={() => activeId && stop(activeId)}
+      picker={picker}
+      placeholder={selected ? `Escribe a ${selected.name}…` : "Pregunta lo que quieras…"}
+    />
+  );
+
+  return (
+    <div className="flex h-full">
+      <ConversationList />
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        {!conversation || conversation.messages.length === 0 ? (
+          <div className="flex flex-1 flex-col items-center justify-center px-6 pb-16">
+            <div className="w-full max-w-2xl animate-enter">
+              <div className="mb-8 flex flex-col items-center text-center">
+                <span className="mb-4 text-fg">
+                  <LogoMark size={40} />
+                </span>
+                <h1 className="text-2xl font-semibold tracking-tight">¿En qué puedo ayudarte?</h1>
+                <p className="mt-1.5 text-sm text-fg-muted">
+                  {models.isPending
+                    ? "Buscando modelos en Docker…"
+                    : available.length
+                      ? `${available.length} ${available.length === 1 ? "modelo disponible" : "modelos disponibles"} en tu Docker. Todo se ejecuta en local.`
+                      : "No hay modelos de IA en tu Docker todavía."}
+                </p>
+              </div>
+              {composer}
+              {models.error && <p className="mt-3 text-center text-xs text-danger">{models.error.message}</p>}
+            </div>
+          </div>
+        ) : (
+          <>
+            <div ref={scroller} className="flex-1 overflow-y-auto">
+              <div className="mx-auto flex max-w-3xl flex-col gap-6 px-6 py-6">
+                {conversation.messages.map((m) => (
+                  <Message key={m.id} m={m} />
+                ))}
+              </div>
+            </div>
+            <div className="mx-auto w-full max-w-3xl px-6 pb-5">
+              {modelMissing && (
+                <p className="mb-2 text-xs text-warning">
+                  El modelo de esta conversación ({conversation.modelName}) ya no está disponible. Se usará el modelo elegido abajo.
+                </p>
+              )}
+              {composer}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

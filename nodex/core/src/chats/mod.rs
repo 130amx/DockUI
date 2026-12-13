@@ -1,0 +1,548 @@
+//! Chats como notas: conversaciones de Claude Code, claude.ai y Dockly
+//! convertidas en Markdown dentro del vault, para buscarlas, enlazarlas y que
+//! Claude pueda consultarlas.
+//!
+//! ```text
+//! Chats/
+//! ├─ Chats.md                      índice general
+//! ├─ Dockly.md, Dockly/…           Chat de Dockly (Ollama)
+//! └─ Claude/
+//!    ├─ Claude Code.md             índice → un índice por proyecto
+//!    ├─ Claude Code/<Proyecto>.md, Claude Code/<Proyecto>/<fecha> <título>.md
+//!    └─ claude.ai.md, claude.ai/<fecha> <título>.md
+//! ```
+//!
+//! Las notas de chats son **generadas**: se reescriben cuando la conversación
+//! original cambia. Qué conversación vive en qué nota se guarda en
+//! `.nodex/chats.json`, así renombrar el título no duplica nada.
+
+pub mod claude_ai;
+pub mod claude_code;
+pub mod dockly;
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use chrono::{DateTime, Local, TimeZone};
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::error::{AppError, AppResult};
+use crate::fs::write_atomic;
+use crate::paths::META_DIR;
+
+pub const CHATS_DIR: &str = "Chats";
+
+/// Versión del formato de las notas. Al cambiarla, las notas ya importadas se
+/// regeneran en la siguiente sincronización aunque el original no cambie.
+const FORMAT: &str = "f3";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Source {
+    ClaudeCode,
+    ClaudeAi,
+    Dockly,
+}
+
+impl Source {
+    pub const ALL: [Source; 3] = [Source::ClaudeCode, Source::ClaudeAi, Source::Dockly];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Source::ClaudeCode => "claude-code",
+            Source::ClaudeAi => "claude-ai",
+            Source::Dockly => "dockly",
+        }
+    }
+    fn label(self) -> &'static str {
+        match self {
+            Source::ClaudeCode => "Claude Code",
+            Source::ClaudeAi => "claude.ai",
+            Source::Dockly => "Dockly",
+        }
+    }
+    /// Carpeta de las notas de esta fuente (relativa al vault).
+    pub fn dir(self) -> &'static str {
+        match self {
+            Source::ClaudeCode => "Chats/Claude/Claude Code",
+            Source::ClaudeAi => "Chats/Claude/claude.ai",
+            Source::Dockly => "Chats/Dockly",
+        }
+    }
+    fn assistant(self) -> &'static str {
+        match self {
+            Source::Dockly => "Asistente",
+            _ => "Claude",
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Msg {
+    pub user: bool,
+    /// Milisegundos desde 1970, si la fuente lo da.
+    pub at: Option<i64>,
+    pub text: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct Conversation {
+    pub source: Source,
+    pub id: String,
+    pub title: String,
+    /// Proyecto (solo Claude Code): agrupa las notas en subcarpetas.
+    pub project: Option<String>,
+    pub cwd: Option<String>,
+    pub model: Option<String>,
+    pub started: i64,
+    pub ended: i64,
+    pub messages: Vec<Msg>,
+}
+
+/// Resultado de una sincronización o importación.
+#[derive(Debug, Clone, Default, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "../../../nodex/ui/src/types/generated/")]
+pub struct SyncReport {
+    pub created: u32,
+    pub updated: u32,
+    pub unchanged: u32,
+    /// Conversaciones que no se pudieron leer (formato inesperado).
+    pub failed: u32,
+}
+
+/// Estado de los chats importados, por fuente.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "../../../nodex/ui/src/types/generated/")]
+pub struct ChatsStatus {
+    /// Hay conversaciones de Claude Code en este PC.
+    pub claude_code_available: bool,
+    /// Conversaciones de Claude Code encontradas en el PC.
+    pub claude_code_found: u32,
+    pub claude_code: u32,
+    pub claude_ai: u32,
+    pub dockly: u32,
+    /// Última sincronización de Claude Code (ms).
+    #[ts(type = "number | null")]
+    pub claude_code_synced: Option<i64>,
+}
+
+// ---------- estado (.nodex/chats.json) ----------
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct Entry {
+    path: String,
+    /// Huella del original (tamaño+fecha, o fecha de actualización): si no
+    /// cambia, la nota no se reescribe.
+    stamp: String,
+    title: String,
+    #[serde(default)]
+    project: Option<String>,
+    started: i64,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct State {
+    #[serde(default)]
+    entries: BTreeMap<String, Entry>,
+    #[serde(default)]
+    synced: BTreeMap<String, i64>,
+}
+
+fn state_file(root: &Path) -> PathBuf {
+    root.join(META_DIR).join("chats.json")
+}
+
+fn load_state(root: &Path) -> State {
+    std::fs::read_to_string(state_file(root)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+}
+
+pub fn status(root: &Path) -> ChatsStatus {
+    let st = load_state(root);
+    let count = |s: Source| st.entries.keys().filter(|k| k.starts_with(&format!("{}:", s.key()))).count() as u32;
+    let found = claude_code::sessions().len() as u32;
+    ChatsStatus {
+        claude_code_available: claude_code::projects_dir().is_some_and(|d| d.is_dir()),
+        claude_code_found: found,
+        claude_code: count(Source::ClaudeCode),
+        claude_ai: count(Source::ClaudeAi),
+        dockly: count(Source::Dockly),
+        claude_code_synced: st.synced.get(Source::ClaudeCode.key()).copied(),
+    }
+}
+
+/// Escribe conversaciones en el vault y mantiene los índices.
+pub struct Writer {
+    root: PathBuf,
+    state: State,
+    pub report: SyncReport,
+    touched: Vec<Source>,
+}
+
+impl Writer {
+    pub fn new(root: &Path) -> Self {
+        Self { root: root.to_path_buf(), state: load_state(root), report: SyncReport::default(), touched: Vec::new() }
+    }
+
+    /// ¿Hay que (re)escribir esta conversación?
+    pub fn is_current(&self, source: Source, id: &str, stamp: &str) -> bool {
+        let stamp = format!("{FORMAT}:{stamp}");
+        self.state
+            .entries
+            .get(&format!("{}:{id}", source.key()))
+            .is_some_and(|e| e.stamp == stamp && self.root.join(&e.path).is_file())
+    }
+
+    pub fn skip(&mut self) {
+        self.report.unchanged += 1;
+    }
+
+    pub fn write(&mut self, c: &Conversation, stamp: &str) -> AppResult<()> {
+        if c.messages.is_empty() {
+            return Ok(());
+        }
+        let key = format!("{}:{}", c.source.key(), c.id);
+        let dir = match &c.project {
+            Some(p) => format!("{}/{}", c.source.dir(), safe_name(p, 80)),
+            None => c.source.dir().to_string(),
+        };
+        let previous = self.state.entries.get(&key).cloned();
+        // Se reutiliza la nota de antes si sigue en la misma carpeta (aunque el
+        // usuario la haya renombrado); si no, se busca un nombre libre.
+        let path = match previous.as_ref().map(|e| e.path.clone()) {
+            Some(p) if p.rsplit_once('/').map(|(d, _)| d) == Some(dir.as_str()) => p,
+            _ => self.free_path(&dir, &file_stem(c)),
+        };
+        let body = render(c, &self.hub_link(c));
+        write_atomic(&self.root.join(&path), body.as_bytes())
+            .map_err(|e| AppError::Internal(format!("No se pudo guardar «{path}»: {e}")))?;
+        if let Some(old) = previous.as_ref().filter(|e| e.path != path) {
+            // La conversación cambió de proyecto: la nota vieja sobra.
+            let _ = std::fs::remove_file(self.root.join(&old.path));
+        }
+        if previous.is_some() {
+            self.report.updated += 1;
+        } else {
+            self.report.created += 1;
+        }
+        self.state.entries.insert(
+            key,
+            Entry { path, stamp: format!("{FORMAT}:{stamp}"), title: c.title.clone(), project: c.project.clone(), started: c.started },
+        );
+        if !self.touched.contains(&c.source) {
+            self.touched.push(c.source);
+        }
+        Ok(())
+    }
+
+    fn free_path(&self, dir: &str, stem: &str) -> String {
+        let taken = |p: &str| {
+            self.root.join(p).exists() || self.state.entries.values().any(|e| e.path.eq_ignore_ascii_case(p))
+        };
+        let mut n = 1;
+        loop {
+            let name = if n == 1 { format!("{stem}.md") } else { format!("{stem} ({n}).md") };
+            let p = format!("{dir}/{name}");
+            if !taken(&p) {
+                return p;
+            }
+            n += 1;
+        }
+    }
+
+    fn hub_link(&self, c: &Conversation) -> String {
+        match &c.project {
+            Some(p) => {
+                let p = safe_name(p, 80);
+                format!("[[{}/{p}|{p}]]", c.source.dir())
+            }
+            None => format!("[[{}|{}]]", c.source.dir(), c.source.label()),
+        }
+    }
+
+    /// Guarda el estado y regenera los índices de las fuentes tocadas.
+    pub fn finish(mut self, synced: Option<Source>) -> AppResult<SyncReport> {
+        if let Some(s) = synced {
+            self.state.synced.insert(s.key().to_string(), Local::now().timestamp_millis());
+            if !self.touched.contains(&s) {
+                self.touched.push(s);
+            }
+        }
+        for s in self.touched.clone() {
+            self.write_hubs(s)?;
+        }
+        if !self.touched.is_empty() {
+            self.write_root_hub()?;
+        }
+        let data = serde_json::to_vec_pretty(&self.state).map_err(|e| AppError::Internal(e.to_string()))?;
+        write_atomic(&state_file(&self.root), &data)
+            .map_err(|e| AppError::Internal(format!("No se pudo guardar el estado de los chats: {e}")))?;
+        Ok(self.report)
+    }
+
+    fn entries(&self, s: Source) -> Vec<&Entry> {
+        let prefix = format!("{}:", s.key());
+        let mut v: Vec<&Entry> = self
+            .state
+            .entries
+            .iter()
+            .filter(|(k, e)| k.starts_with(&prefix) && self.root.join(&e.path).is_file())
+            .map(|(_, e)| e)
+            .collect();
+        v.sort_by_key(|e| std::cmp::Reverse(e.started));
+        v
+    }
+
+    fn write_hubs(&self, s: Source) -> AppResult<()> {
+        let entries = self.entries(s);
+        let mut projects: BTreeMap<String, Vec<&Entry>> = BTreeMap::new();
+        let mut loose = Vec::new();
+        for e in &entries {
+            match &e.project {
+                Some(p) => projects.entry(safe_name(p, 80)).or_default().push(e),
+                None => loose.push(*e),
+            }
+        }
+        // Índice de cada proyecto.
+        for (p, list) in &projects {
+            let mut md = hub_header(s, p, &format!("Conversaciones de {} en el proyecto **{p}**.", s.label()));
+            md.push_str(&format!("Fuente: [[{}|{}]]\n\n", s.dir(), s.label()));
+            for e in list {
+                md.push_str(&entry_line(e));
+            }
+            self.write_note(&format!("{}/{p}.md", s.dir()), &md)?;
+        }
+        // Índice de la fuente.
+        let mut md = hub_header(s, s.label(), &format!("Todas las conversaciones de {}.", s.label()));
+        md.push_str("Todos los chats: [[Chats/Chats|Chats]]\n\n");
+        if !projects.is_empty() {
+            md.push_str("## Proyectos\n\n");
+            for (p, list) in &projects {
+                let n = list.len();
+                md.push_str(&format!("- [[{}/{p}|{p}]] · {n} {}\n", s.dir(), if n == 1 { "conversación" } else { "conversaciones" }));
+            }
+            md.push('\n');
+        }
+        if !loose.is_empty() {
+            md.push_str("## Conversaciones\n\n");
+            for e in loose {
+                md.push_str(&entry_line(e));
+            }
+        }
+        self.write_note(&format!("{}.md", s.dir()), &md)
+    }
+
+    fn write_root_hub(&self) -> AppResult<()> {
+        let mut md = String::from(
+            "---\ntipo: \"índice\"\ntags: [chats]\n---\n\n# Chats\n\n> Índice generado por NodeX. Se actualiza solo al sincronizar.\n\n",
+        );
+        for s in Source::ALL {
+            let n = self.entries(s).len();
+            if n > 0 {
+                md.push_str(&format!(
+                    "- [[{}|{}]] · {n} {}\n",
+                    s.dir(),
+                    s.label(),
+                    if n == 1 { "conversación" } else { "conversaciones" }
+                ));
+            }
+        }
+        self.write_note(&format!("{CHATS_DIR}/Chats.md"), &md)
+    }
+
+    fn write_note(&self, rel: &str, md: &str) -> AppResult<()> {
+        let abs = self.root.join(rel);
+        if std::fs::read_to_string(&abs).is_ok_and(|old| old == md) {
+            return Ok(());
+        }
+        write_atomic(&abs, md.as_bytes()).map_err(|e| AppError::Internal(format!("No se pudo guardar «{rel}»: {e}")))
+    }
+}
+
+fn hub_header(s: Source, title: &str, what: &str) -> String {
+    format!(
+        "---\nfuente: {}\ntipo: \"índice\"\ntags: [chats, {}]\n---\n\n# {title}\n\n> {what} Índice generado por NodeX: se actualiza solo al sincronizar.\n\n",
+        s.key(),
+        s.key()
+    )
+}
+
+fn entry_line(e: &Entry) -> String {
+    let link = e.path.trim_end_matches(".md");
+    format!("- [[{link}|{}]] · {}\n", e.title.replace(['[', ']', '|'], ""), date_label(e.started))
+}
+
+// ---------- Markdown ----------
+
+/// Nombre de archivo: `2026-12-11 Título`.
+pub fn file_stem(c: &Conversation) -> String {
+    let day = local(c.started).map(|d| d.format("%Y-%m-%d").to_string()).unwrap_or_default();
+    format!("{day} {}", safe_name(&c.title, 90)).trim().to_string()
+}
+
+pub fn render(c: &Conversation, hub: &str) -> String {
+    let mut md = String::from("---\n");
+    let q = |s: &str| serde_json::to_string(s).unwrap_or_default();
+    md.push_str(&format!("fuente: {}\n", c.source.key()));
+    md.push_str(&format!("id: {}\n", q(&c.id)));
+    if let Some(p) = &c.project {
+        md.push_str(&format!("proyecto: {}\n", q(p)));
+    }
+    if let Some(cwd) = &c.cwd {
+        md.push_str(&format!("carpeta: {}\n", q(cwd)));
+    }
+    if let Some(m) = &c.model {
+        md.push_str(&format!("modelo: {}\n", q(m)));
+    }
+    if let Some(d) = local(c.started) {
+        md.push_str(&format!("inicio: {}\n", d.format("%Y-%m-%d %H:%M")));
+    }
+    if let Some(d) = local(c.ended) {
+        md.push_str(&format!("fin: {}\n", d.format("%Y-%m-%d %H:%M")));
+    }
+    md.push_str(&format!("mensajes: {}\n", c.messages.len()));
+    md.push_str(&format!("tags: [chat, {}]\n---\n\n", c.source.key()));
+    md.push_str(&format!("# {}\n\n", c.title));
+    md.push_str(&format!(
+        "> Conversación de {} importada por NodeX · {hub}\n> Se actualiza al sincronizar: si quieres editar algo, cópialo a otra nota.\n\n",
+        c.source.label()
+    ));
+
+    let mut last_day = None;
+    for m in &c.messages {
+        let who = if m.user { "Tú" } else { c.source.assistant() };
+        let when = m.at.and_then(local).map(|d| {
+            let day = d.date_naive();
+            let s = if last_day == Some(day) { d.format("%H:%M").to_string() } else { format!("{}, {}", date_label(d.timestamp_millis()), d.format("%H:%M")) };
+            last_day = Some(day);
+            s
+        });
+        match when {
+            Some(w) => md.push_str(&format!("## {who} · {w}\n\n")),
+            None => md.push_str(&format!("## {who}\n\n")),
+        }
+        md.push_str(m.text.trim());
+        md.push_str("\n\n");
+    }
+    md
+}
+
+fn local(ms: i64) -> Option<DateTime<Local>> {
+    if ms <= 0 {
+        return None;
+    }
+    Local.timestamp_millis_opt(ms).single()
+}
+
+const MONTHS: [&str; 12] = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"];
+
+/// `11 dic 2026`.
+pub fn date_label(ms: i64) -> String {
+    use chrono::Datelike;
+    match local(ms) {
+        Some(d) => format!("{} {} {}", d.day(), MONTHS[d.month0() as usize], d.year()),
+        None => String::new(),
+    }
+}
+
+pub fn parse_time(s: &str) -> Option<i64> {
+    DateTime::parse_from_rfc3339(s).ok().map(|d| d.timestamp_millis())
+}
+
+/// Nombre válido en Windows a partir de un texto libre (título, proyecto).
+pub fn safe_name(s: &str, max: usize) -> String {
+    let mut out: String = s
+        .lines()
+        .next()
+        .unwrap_or("")
+        .chars()
+        .map(|c| if r#"<>:"/\|?*#^[]"#.contains(c) || c.is_control() { ' ' } else { c })
+        .collect();
+    out = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    if out.chars().count() > max {
+        out = out.chars().take(max).collect::<String>().trim_end().to_string() + "…";
+    }
+    let out = out.trim_matches(|c: char| c == '.' || c.is_whitespace()).to_string();
+    if out.is_empty() || crate::paths::valid_name(&out).is_err() {
+        "Conversación".to_string()
+    } else {
+        out
+    }
+}
+
+/// Título a partir del primer mensaje del usuario.
+pub fn title_from(text: &str) -> String {
+    let line = text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
+    let t: String = line.chars().take(70).collect();
+    if t.is_empty() {
+        "Conversación".into()
+    } else if line.chars().count() > 70 {
+        format!("{}…", t.trim_end())
+    } else {
+        t
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn conv(id: &str, project: Option<&str>, title: &str) -> Conversation {
+        Conversation {
+            source: Source::ClaudeCode,
+            id: id.into(),
+            title: title.into(),
+            project: project.map(Into::into),
+            cwd: Some(r"C:\x\Dockly".into()),
+            model: Some("claude".into()),
+            started: 1_796_000_000_000,
+            ended: 1_796_000_100_000,
+            messages: vec![
+                Msg { user: true, at: Some(1_796_000_000_000), text: "Hola".into() },
+                Msg { user: false, at: Some(1_796_000_050_000), text: "¿Qué tal?".into() },
+            ],
+        }
+    }
+
+    #[test]
+    fn names_are_safe() {
+        assert_eq!(safe_name("a/b: c?", 50), "a b c");
+        assert_eq!(safe_name("   ", 50), "Conversación");
+        assert_eq!(safe_name("CON", 50), "Conversación");
+        assert!(safe_name(&"x".repeat(200), 20).chars().count() <= 21);
+    }
+
+    #[test]
+    fn writes_notes_and_hubs_without_duplicates() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let mut w = Writer::new(root);
+        w.write(&conv("a", Some("Dockly"), "Primera"), "1").unwrap();
+        w.write(&conv("b", None, "Suelta"), "1").unwrap();
+        let r = w.finish(Some(Source::ClaudeCode)).unwrap();
+        assert_eq!((r.created, r.updated), (2, 0));
+
+        let dockly_dir = root.join("Chats/Claude/Claude Code/Dockly");
+        let files: Vec<_> = std::fs::read_dir(&dockly_dir).unwrap().collect();
+        assert_eq!(files.len(), 1);
+        let hub = std::fs::read_to_string(root.join("Chats/Claude/Claude Code/Dockly.md")).unwrap();
+        assert!(hub.contains("Primera"));
+        let top = std::fs::read_to_string(root.join("Chats/Claude/Claude Code.md")).unwrap();
+        assert!(top.contains("[[Chats/Claude/Claude Code/Dockly|Dockly]]"));
+        assert!(top.contains("Suelta"));
+        assert!(root.join("Chats/Chats.md").is_file());
+
+        // Misma huella: no se reescribe. Huella nueva: se actualiza en la misma nota.
+        let w = Writer::new(root);
+        assert!(w.is_current(Source::ClaudeCode, "a", "1"));
+        let mut w = Writer::new(root);
+        w.write(&conv("a", Some("Dockly"), "Primera (cambiada)"), "2").unwrap();
+        let r = w.finish(None).unwrap();
+        assert_eq!((r.created, r.updated), (0, 1));
+        assert_eq!(std::fs::read_dir(&dockly_dir).unwrap().count(), 1);
+
+        let st = status(root);
+        assert_eq!(st.claude_code, 2);
+    }
+}

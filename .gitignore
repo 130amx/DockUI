@@ -1,0 +1,26 @@
+# Dependencias y compilaciones (se regeneran)
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Editor y sistema
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+
+# Entorno local (nunca subir secretos)
+.env
+.env.*
+.claude/settings.local.json
+
+# NodeX
+nodex/app/dist/
+nodex/app/src-tauri/gen/schemas/
+
+# nodex-mcp preparado para los instaladores (scripts/sidecar.mjs)
+src-tauri/binaries/
+nodex/app/src-tauri/binaries/

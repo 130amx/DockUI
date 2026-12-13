@@ -1,0 +1,8 @@
+[build]
+# Se reutiliza la carpeta de compilación que ya existía (ahorra recompilar todo).
+target-dir = "src-tauri/target"
+
+[env]
+# Destino de los tipos TypeScript generados por ts-rs (Dockly).
+# Los de NodeX se redirigen a nodex/ui con `export_to`.
+TS_RS_EXPORT_DIR = { value = "src/types/generated", relative = true }

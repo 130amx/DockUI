@@ -1,0 +1,14 @@
+[package]
+name = "nodex-mcp"
+version = "0.1.0"
+description = "Conecta NodeX con Claude Code: servidor MCP (buscar, leer y escribir notas) y hook que consulta el vault antes de cada pregunta."
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "nodex-mcp"
+path = "src/main.rs"
+
+[dependencies]
+nodex-core = { path = "../core" }
+serde_json.workspace = true
