@@ -4,4 +4,8 @@ import type { ChatStats } from "./ChatStats";
 /**
  * Fragmento de la respuesta en streaming.
  */
-export type ChatChunk = { "type": "delta", text: string, } | { "type": "done", stats: ChatStats | null, } | { "type": "error", message: string, };
+export type ChatChunk = { "type": "delta", text: string, } | { "type": "toolCall", name: string, arguments: Record<string, unknown>, 
+/**
+ * "read" (solo lee) | "write" (pediría permiso) | "danger" (borra, ejecuta, descarga).
+ */
+level: string, } | { "type": "done", stats: ChatStats | null, } | { "type": "error", message: string, };

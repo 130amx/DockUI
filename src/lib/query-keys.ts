@@ -22,4 +22,5 @@ export const qk = {
   hfSearch: (q: string) => ["hf", "search", q] as const,
   hfRepo: (id: string) => ["hf", "repo", id] as const,
   hfTargets: ["docker", "hf-targets"] as const,
+  hfDownloads: (container: string) => ["docker", "hf-downloads", container] as const,
 };

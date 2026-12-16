@@ -23,9 +23,10 @@ pub fn chat_start(
     ai: State<'_, Arc<AiService>>,
     model_id: String,
     messages: Vec<ChatMessage>,
+    tools: Option<bool>,
     channel: Channel<ChatChunk>,
 ) -> AppResult<u32> {
-    ai.start_chat(&model_id, messages, channel)
+    ai.start_chat(&model_id, messages, tools.unwrap_or(false), channel)
 }
 
 #[tauri::command]

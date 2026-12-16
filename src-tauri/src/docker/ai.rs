@@ -24,6 +24,7 @@ use tauri::async_runtime::JoinHandle;
 use tauri::ipc::Channel;
 
 use crate::docker::system::container_name;
+use crate::docker::tools;
 use crate::error::{AppError, AppResult};
 use crate::models::{
     AiDiscovery, AiModel, AiProviderIssue, AiSource, ChatChunk, ChatMessage, ChatStats,
@@ -193,6 +194,7 @@ impl AiService {
         self: &Arc<Self>,
         model_id: &str,
         messages: Vec<ChatMessage>,
+        tools: bool,
         channel: Channel<ChatChunk>,
     ) -> AppResult<u32> {
         let model = self
@@ -205,6 +207,11 @@ impl AiService {
         if messages.is_empty() {
             return Err(AppError::InvalidInput("La conversación está vacía".into()));
         }
+        if tools && !matches!(model.source, AiSource::Ollama) {
+            return Err(AppError::InvalidInput(
+                "El modo herramientas solo funciona, por ahora, con modelos de Ollama".into(),
+            ));
+        }
 
         let id = {
             let mut n = self.next_stream.lock().unwrap();
@@ -216,7 +223,7 @@ impl AiService {
             let emit = |c: ChatChunk| {
                 let _ = channel.send(c);
             };
-            let result = this.stream(&model, messages, &emit).await;
+            let result = this.stream(&model, messages, tools, &emit).await;
             let last = match result {
                 Ok(stats) => ChatChunk::Done { stats },
                 Err(message) => ChatChunk::Error { message },
@@ -267,10 +274,11 @@ impl AiService {
         &self,
         model: &AiModel,
         messages: Vec<ChatMessage>,
+        tools: bool,
         emit: &(dyn Fn(ChatChunk) + Send + Sync),
     ) -> Result<Option<ChatStats>, String> {
         match model.source {
-            AiSource::Ollama => self.stream_ollama(model, messages, emit).await,
+            AiSource::Ollama => self.stream_ollama(model, messages, tools, emit).await,
             AiSource::ModelRunner => self.stream_openai(model, messages, emit).await,
         }
     }
@@ -279,6 +287,7 @@ impl AiService {
         &self,
         model: &AiModel,
         messages: Vec<ChatMessage>,
+        tools: bool,
         emit: &(dyn Fn(ChatChunk) + Send + Sync),
     ) -> Result<Option<ChatStats>, String> {
         #[derive(Deserialize)]
@@ -297,12 +306,32 @@ impl AiService {
             /// Modelos con razonamiento (qwen3, deepseek-r1…) lo envían aparte.
             #[serde(default)]
             thinking: Option<String>,
+            #[serde(default)]
+            tool_calls: Vec<RawCall>,
+        }
+        #[derive(Deserialize)]
+        struct RawCall {
+            function: RawFunction,
+        }
+        #[derive(Deserialize)]
+        struct RawFunction {
+            name: String,
+            #[serde(default)]
+            arguments: serde_json::Value,
+        }
+
+        let mut body = json!({ "model": model.name, "messages": messages, "stream": true });
+        if tools {
+            let mut msgs = vec![json!({ "role": "system", "content": tools::SYSTEM_PROMPT })];
+            msgs.extend(messages.iter().map(|m| json!(m)));
+            body["messages"] = json!(msgs);
+            body["tools"] = tools::definitions();
         }
 
         let resp = self
             .http
             .post(format!("{}/api/chat", model.endpoint))
-            .json(&json!({ "model": model.name, "messages": messages, "stream": true }))
+            .json(&body)
             .send()
             .await
             .map_err(|e| format!("No se pudo contactar con Ollama: {e}"))?;
@@ -330,6 +359,20 @@ impl AiService {
                         m.content
                     };
                     emit(ChatChunk::Delta { text });
+                }
+                for call in m.tool_calls {
+                    if in_thinking {
+                        in_thinking = false;
+                        emit(ChatChunk::Delta { text: "</think>".into() });
+                    }
+                    // Algunos modelos devuelven los argumentos como texto JSON.
+                    let arguments = match call.function.arguments {
+                        serde_json::Value::String(s) => serde_json::from_str(&s).unwrap_or(serde_json::Value::String(s)),
+                        serde_json::Value::Null => json!({}),
+                        v => v,
+                    };
+                    let level = tools::level_of(&call.function.name).as_str().to_string();
+                    emit(ChatChunk::ToolCall { name: call.function.name, arguments, level });
                 }
             }
             if l.done {
@@ -518,7 +561,7 @@ mod tests {
             }
         };
         let msgs = vec![ChatMessage { role: "user".into(), content: "Cuenta del 1 al 10 separando con comas.".into() }];
-        let stats = ai.stream(model, msgs, &emit).await.expect("respuesta");
+        let stats = ai.stream(model, msgs, false, &emit).await.expect("respuesta");
 
         let parts = deltas.lock().unwrap();
         let text: String = parts.concat();

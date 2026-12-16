@@ -8,7 +8,7 @@ use tauri::State;
 use crate::docker::{ai::AiService, supervisor::Engine};
 use crate::error::AppResult;
 use crate::extensions::huggingface::HuggingFace;
-use crate::models::{HfModel, HfRepo, OllamaTarget, PullEvent};
+use crate::models::{HfModel, HfRepo, OllamaDownloads, OllamaTarget, PullEvent};
 
 #[tauri::command]
 pub async fn hf_search(hf: State<'_, Arc<HuggingFace>>, query: String) -> AppResult<Vec<HfModel>> {
@@ -23,6 +23,11 @@ pub async fn hf_repo(hf: State<'_, Arc<HuggingFace>>, id: String) -> AppResult<H
 #[tauri::command]
 pub async fn hf_targets(engine: State<'_, Arc<Engine>>) -> AppResult<Vec<OllamaTarget>> {
     HuggingFace::targets(&engine.client().await?).await
+}
+
+#[tauri::command]
+pub async fn hf_downloads(engine: State<'_, Arc<Engine>>, container: String) -> AppResult<OllamaDownloads> {
+    HuggingFace::downloads(&engine.client().await?, &container).await
 }
 
 #[tauri::command]

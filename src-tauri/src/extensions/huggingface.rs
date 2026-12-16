@@ -11,8 +11,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use bollard::exec::{CreateExecOptions, StartExecResults};
 use bollard::query_parameters::ListContainersOptionsBuilder;
 use bollard::Docker;
+use futures_util::StreamExt;
 use serde::Deserialize;
 use serde_json::json;
 use tauri::async_runtime::JoinHandle;
@@ -20,9 +22,19 @@ use tauri::async_runtime::JoinHandle;
 use crate::docker::ai::{check_status, for_each_line, is_ollama, ollama_endpoint};
 use crate::docker::system::container_name;
 use crate::error::{AppError, AppResult};
-use crate::models::{HfModel, HfQuant, HfRepo, OllamaTarget, PullEvent};
+use crate::models::{HfModel, HfQuant, HfRepo, OllamaDownloads, OllamaTarget, PullEvent};
 
 const HF_API: &str = "https://huggingface.co/api";
+
+/// Script fijo (sin datos del usuario) que se ejecuta en el contenedor Ollama:
+/// - `P …`: procesos `ollama pull` (el patrón va partido para no encontrarse a sí mismo).
+/// - `B tamaño usado_kb segundos_sin_cambios`: archivos `-partial` de los blobs.
+const DOWNLOADS_SCRIPT: &str = r#"d="${OLLAMA_MODELS:-/root/.ollama/models}"; now=$(date +%s)
+for p in /proc/[0-9]*/cmdline; do c=$(tr '\0' ' ' < "$p" 2>/dev/null) || continue; case "$c" in *"ollama"" pull "*) echo "P $c";; esac; done
+for f in "$d"/blobs/*-partial; do [ -f "$f" ] || continue; set -- $(stat -c '%s %Y' "$f"); echo "B $1 $(du -k "$f" | cut -f1) $((now - $2))"; done"#;
+
+/// Segundos sin cambios a partir de los cuales una descarga a medias se da por parada.
+const STALLED_AFTER_SECS: u64 = 30;
 const SEARCH_LIMIT: u32 = 30;
 
 pub struct HuggingFace {
@@ -170,6 +182,39 @@ impl HuggingFace {
             .collect())
     }
 
+    /// Qué está descargando ahora un contenedor Ollama, lo haya iniciado Dockly o no.
+    pub async fn downloads(docker: &Docker, container: &str) -> AppResult<OllamaDownloads> {
+        let opts = ListContainersOptionsBuilder::default()
+            .filters(&HashMap::from([("status", vec!["running"])]))
+            .build();
+        let list = docker.list_containers(Some(opts)).await?;
+        let target = list
+            .iter()
+            .find(|c| is_ollama(c) && container_name(c) == container)
+            .ok_or_else(|| AppError::NotFound(format!("No hay un contenedor Ollama en ejecución llamado {container}")))?;
+        let id = target.id.clone().unwrap_or_else(|| container.to_string());
+
+        let exec = docker
+            .create_exec(
+                &id,
+                CreateExecOptions {
+                    cmd: Some(vec!["/bin/sh", "-c", DOWNLOADS_SCRIPT]),
+                    attach_stdout: Some(true),
+                    attach_stderr: Some(false),
+                    tty: Some(false),
+                    ..Default::default()
+                },
+            )
+            .await?;
+        let mut out = String::new();
+        if let StartExecResults::Attached { mut output, .. } = docker.start_exec(&exec.id, None).await? {
+            while let Some(Ok(chunk)) = output.next().await {
+                out.push_str(&String::from_utf8_lossy(&chunk.into_bytes()));
+            }
+        }
+        Ok(parse_downloads(&out))
+    }
+
     /// Inicia la descarga en segundo plano. Devuelve un id para cancelarla.
     pub async fn start_pull(
         self: &Arc<Self>,
@@ -298,6 +343,40 @@ impl HuggingFace {
     }
 }
 
+fn parse_downloads(out: &str) -> OllamaDownloads {
+    let mut d = OllamaDownloads { cli_models: Vec::new(), completed: 0, total: 0, stalled: 0 };
+    for line in out.lines() {
+        let mut parts = line.split_whitespace();
+        match parts.next() {
+            Some("P") => {
+                if let Some(model) = parts.last().filter(|m| {
+                    // Solo para mostrarlo: nombre de modelo de Ollama razonable (sin opciones como --insecure).
+                    !m.starts_with('-')
+                        && m.len() <= 200
+                        && m.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | ':' | '.' | '_' | '-'))
+                }) {
+                    if !d.cli_models.iter().any(|x| x == model) {
+                        d.cli_models.push(model.to_string());
+                    }
+                }
+            }
+            Some("B") => {
+                let nums: Vec<u64> = parts.filter_map(|p| p.parse().ok()).collect();
+                let [size, used_kb, idle] = nums[..] else { continue };
+                if idle > STALLED_AFTER_SECS {
+                    d.stalled += 1;
+                } else {
+                    // El archivo se reserva entero al empezar: lo ocupado en disco es lo descargado.
+                    d.total += size;
+                    d.completed += (used_kb * 1024).min(size);
+                }
+            }
+            _ => {}
+        }
+    }
+    d
+}
+
 fn friendly_pull_error(err: &str) -> String {
     let lower = err.to_lowercase();
     if lower.contains("401") || lower.contains("403") || lower.contains("unauthorized") {
@@ -352,6 +431,20 @@ fn is_split(file: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_container_downloads() {
+        let out = "P ollama pull huihui_ai/qwen3.5-abliterated:9b \n\
+                   P ollama pull huihui_ai/qwen3.5-abliterated:9b \n\
+                   B 6000 2000 3\nB 100 1 500\nbasura\n";
+        let d = parse_downloads(out);
+        assert_eq!(d.cli_models, vec!["huihui_ai/qwen3.5-abliterated:9b"]);
+        assert_eq!(d.total, 6000);
+        assert_eq!(d.completed, 6000);
+        assert_eq!(d.stalled, 1);
+        let empty = parse_downloads("");
+        assert!(empty.cli_models.is_empty() && empty.total == 0);
+    }
 
     #[test]
     fn extracts_quantization() {

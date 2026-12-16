@@ -13,6 +13,15 @@ export interface UiMessage {
   error?: string;
   /** Notas de NodeX que se le pasaron al modelo para esta respuesta. */
   sources?: NoteSource[];
+  /** Herramientas que pidió el modelo (modo herramientas; no se ejecutan). */
+  toolCalls?: ToolCall[];
+}
+
+export interface ToolCall {
+  name: string;
+  arguments: Record<string, unknown>;
+  /** "read" | "write" | "danger" (conversaciones antiguas: sin nivel). */
+  level?: string;
 }
 
 export interface Conversation {
@@ -31,7 +40,10 @@ interface ChatState {
   preferredModelId: string | null;
   /** Conversaciones con una respuesta en curso (no se guarda). */
   streaming: Record<string, true>;
+  /** Modo herramientas: se ofrecen herramientas simuladas al modelo. */
+  toolsEnabled: boolean;
 
+  setToolsEnabled: (on: boolean) => void;
   newConversation: () => void;
   select: (id: string) => void;
   remove: (id: string) => void;
@@ -82,6 +94,9 @@ export const useChat = create<ChatState>()(
         activeId: null,
         preferredModelId: null,
         streaming: {},
+        toolsEnabled: false,
+
+        setToolsEnabled: (on) => set({ toolsEnabled: on }),
 
         newConversation: () => set({ activeId: null }),
 
@@ -173,6 +188,11 @@ export const useChat = create<ChatState>()(
               if (c.type === "delta") {
                 buffer += c.text;
                 timer ??= setTimeout(flush, FLUSH_MS);
+              } else if (c.type === "toolCall") {
+                clearTimeout(timer);
+                flush();
+                const call: ToolCall = { name: c.name, arguments: c.arguments, level: c.level };
+                patchMessage(id, reply.id, (m) => ({ ...m, toolCalls: [...(m.toolCalls ?? []), call] }));
               } else {
                 clearTimeout(timer);
                 flush();
@@ -183,7 +203,7 @@ export const useChat = create<ChatState>()(
                 );
                 finish(id);
               }
-            });
+            }, get().toolsEnabled);
             // Si la respuesta ya terminó antes de recibir la función, no se guarda.
             if (get().streaming[id]) cancels.set(id, cancel);
           } catch (e) {
@@ -216,6 +236,7 @@ export const useChat = create<ChatState>()(
         conversations: s.conversations,
         activeId: s.activeId,
         preferredModelId: s.preferredModelId,
+        toolsEnabled: s.toolsEnabled,
       }),
       onRehydrateStorage: () => (state) => {
         if (!state) return;

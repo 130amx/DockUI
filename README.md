@@ -35,8 +35,9 @@ Si tienes las dos, Dockly muestra tus notas de NodeX en un apartado propio y gua
 | **Gráfica** | Detecta tu gráfica NVIDIA y muestra su memoria (VRAM), uso, temperatura y consumo, qué contenedores la usan y cuánto de cada modelo cabe en ella. Si un contenedor de IA no la usa, la activa con un clic sin perder datos. |
 | **Contenedores** | Iniciar, detener, reiniciar, pausar, crear y eliminar contenedores. Incluye logs en directo y una shell dentro del contenedor. Al crearlos, «Usar la gráfica» se activa sola con imágenes de IA (Ollama, vLLM, ComfyUI…). |
 | **Chat** | Conversa con tus modelos de IA locales (Ollama o Docker Model Runner). Muestra qué parte del modelo va en la gráfica. Con NodeX, consulta tus notas antes de responder y te dice cuáles usó. |
+| **Modo herramientas** *(Chat)* | Comprueba si un modelo sabe usar herramientas antes de darle acceso a tu PC. Le ofrece 23 (archivos, PC, Docker y NodeX) y muestra cuál elige, con qué datos y su nivel de riesgo (solo lee, pediría permiso, peligrosa). Son simuladas: no se ejecuta nada. |
 | **NodeX** *(extensión)* | Tus notas de NodeX dentro de Dockly. Necesita NodeX instalado. |
-| **Hugging Face** *(extensión)* | Busca modelos GGUF y descárgalos a Ollama. Si no tienes Ollama, lo crea con un clic, ya con tu gráfica. |
+| **Hugging Face** *(extensión)* | Busca modelos GGUF y descárgalos a Ollama, con un apartado de descargas (progreso, velocidad y descargas cortadas, también las que no lanzó Dockly). Si no tienes Ollama, lo crea con un clic, ya con tu gráfica. |
 | **Imágenes, Volúmenes, Redes, Terminal** *(avanzado)* | Gestión completa. Se activan en Ajustes → Opciones avanzadas. |
 
 Todas las acciones destructivas piden confirmación. Dockly no guarda credenciales: habla con Docker por su conexión local y con Hugging Face solo con peticiones públicas.

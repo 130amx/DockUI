@@ -15,4 +15,5 @@ pub mod shell;
 pub mod stats;
 pub mod supervisor;
 pub mod system;
+pub mod tools;
 pub mod volumes;

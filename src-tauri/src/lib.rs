@@ -72,6 +72,7 @@ pub fn run() {
             commands::huggingface::hf_repo,
             commands::huggingface::hf_targets,
             commands::huggingface::hf_pull,
+            commands::huggingface::hf_downloads,
             commands::huggingface::hf_cancel_pull,
             commands::huggingface::delete_ai_model,
             commands::nodex_app::nodex_app_status,

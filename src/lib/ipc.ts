@@ -14,6 +14,7 @@ import type {
   PruneResult,
   HfModel,
   HfRepo,
+  OllamaDownloads,
   OllamaTarget,
   PullEvent,
   ContainerAction,
@@ -142,6 +143,8 @@ export const api = {
     search: (query: string) => call<HfModel[]>("hf_search", { query }),
     repo: (id: string) => call<HfRepo>("hf_repo", { id }),
     targets: () => call<OllamaTarget[]>("hf_targets"),
+    /** Lo que está descargando un contenedor Ollama ahora mismo (lo inicie Dockly o no). */
+    downloads: (container: string) => call<OllamaDownloads>("hf_downloads", { container }),
     /** Descarga un modelo a Ollama. Devuelve una función para cancelar. */
     async pull(container: string, reference: string, onEvent: (e: PullEvent) => void) {
       const events = new Channel<PullEvent>();
@@ -162,10 +165,12 @@ export const api = {
       modelId: string,
       messages: ChatMessage[],
       onChunk: (c: ChatChunk) => void,
+      /** Modo herramientas: el modelo puede pedir herramientas (simuladas, no se ejecutan). */
+      tools = false,
     ): Promise<Unsubscribe> {
       const channel = new Channel<ChatChunk>();
       channel.onmessage = onChunk;
-      const id = await call<number>("chat_start", { modelId, messages, channel });
+      const id = await call<number>("chat_start", { modelId, messages, tools, channel });
       return () => void call("chat_cancel", { id }).catch(() => {});
     },
   },

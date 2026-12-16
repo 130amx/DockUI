@@ -9,6 +9,7 @@ export function Composer({
   streaming,
   canSend,
   picker,
+  extra,
   placeholder = "Pregunta lo que quieras…",
   autoFocus,
 }: {
@@ -17,6 +18,8 @@ export function Composer({
   streaming: boolean;
   canSend: boolean;
   picker: ReactNode;
+  /** Controles junto al selector de modelo. */
+  extra?: ReactNode;
   placeholder?: string;
   autoFocus?: boolean;
 }) {
@@ -60,7 +63,10 @@ export function Composer({
         className="block w-full resize-none bg-transparent px-4 pt-3.5 pb-2 text-sm text-fg outline-none placeholder:text-fg-faint"
       />
       <div className="flex items-center justify-between gap-2 px-2 pb-2">
-        {picker}
+        <div className="flex min-w-0 items-center gap-1">
+          {picker}
+          {extra}
+        </div>
         {streaming ? (
           <button
             onClick={onStop}

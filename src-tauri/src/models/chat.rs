@@ -78,6 +78,14 @@ pub struct ChatStats {
 pub enum ChatChunk {
     /// Texto nuevo de la respuesta.
     Delta { text: String },
+    /// El modelo pidió usar una herramienta (modo herramientas; no se ejecuta).
+    ToolCall {
+        name: String,
+        #[ts(type = "Record<string, unknown>")]
+        arguments: serde_json::Value,
+        /// "read" (solo lee) | "write" (pediría permiso) | "danger" (borra, ejecuta, descarga).
+        level: String,
+    },
     /// Fin de la respuesta.
     Done { stats: Option<ChatStats> },
     Error { message: String },

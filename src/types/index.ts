@@ -36,6 +36,7 @@ export type { CreateProgress } from "./generated/CreateProgress";
 export type { HfModel } from "./generated/HfModel";
 export type { HfQuant } from "./generated/HfQuant";
 export type { HfRepo } from "./generated/HfRepo";
+export type { OllamaDownloads } from "./generated/OllamaDownloads";
 export type { OllamaTarget } from "./generated/OllamaTarget";
 export type { PullEvent } from "./generated/PullEvent";
 export type { ImageItem } from "./generated/ImageItem";

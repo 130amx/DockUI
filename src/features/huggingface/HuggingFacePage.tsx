@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Check, Download as DownloadIcon, Heart, Search, Star, Trash2, X } from "lucide-react";
 import {
@@ -19,7 +19,7 @@ import { useGpu } from "@/features/gpu/useGpu";
 import { qk } from "@/lib/query-keys";
 import { useEngineStatus } from "@/features/connection/useEngineStatus";
 import { useAiModels } from "@/features/chat/useAiModels";
-import type { AiModel, HfQuant } from "@/types";
+import type { AiModel, HfQuant, OllamaDownloads } from "@/types";
 import { percentOf, statusLabel, useDownloads, type Download } from "./downloads";
 
 function useDebounced<T>(value: T, ms: number) {
@@ -107,8 +107,6 @@ export function HuggingFacePage() {
           )
         )}
       </div>
-
-      <ActiveDownloads items={Object.values(downloads)} />
 
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] gap-4">
         {/* Resultados */}
@@ -225,7 +223,10 @@ export function HuggingFacePage() {
         </section>
       </div>
 
-      <Installed models={installed} loading={models.isPending} onDeleted={refreshModels} />
+      <div className="grid grid-cols-2 gap-4">
+        <Downloads container={target} onFinished={refreshModels} />
+        <Installed models={installed} loading={models.isPending} onDeleted={refreshModels} />
+      </div>
     </div>
   );
 }
@@ -303,47 +304,161 @@ function QuantRow({
   );
 }
 
-function ActiveDownloads({ items }: { items: Download[] }) {
+/** Una fila de descarga (de Dockly o del contenedor). */
+function DownloadRow({
+  name,
+  state,
+  detail,
+  pct,
+  action,
+}: {
+  name: string;
+  state: "running" | "error" | "idle";
+  detail: string;
+  pct: number | null;
+  action?: ReactNode;
+}) {
+  return (
+    <li className="border-b border-line px-4 py-2 last:border-b-0">
+      <div className="flex items-center gap-3">
+        {state === "running" ? (
+          <Spinner size={13} className="shrink-0 text-accent" />
+        ) : (
+          <AlertTriangle size={13} className={cn("shrink-0", state === "error" ? "text-danger" : "text-fg-faint")} />
+        )}
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-mono text-xs text-fg">{name}</p>
+          <p className={cn("truncate text-2xs", state === "error" ? "text-danger" : "text-fg-faint")}>{detail}</p>
+        </div>
+        {action}
+      </div>
+      {state === "running" && pct != null && (
+        <div className="mt-1.5 ml-[25px] h-1 overflow-hidden rounded-full bg-subtle">
+          <div className="h-full rounded-full bg-accent transition-[width] duration-500" style={{ width: `${pct}%` }} />
+        </div>
+      )}
+    </li>
+  );
+}
+
+/**
+ * Descargas en curso: las que lanza Dockly y las que hace el contenedor por su
+ * cuenta (p. ej. `ollama pull` desde una terminal), que se consultan cada 2 s.
+ */
+function Downloads({ container, onFinished }: { container: string | undefined; onFinished: () => void }) {
+  const items = Object.values(useDownloads((s) => s.items)).filter((d) => d.state !== "done");
   const clear = useDownloads((s) => s.clear);
   const cancel = useDownloads((s) => s.cancel);
-  const visible = items.filter((d) => d.state !== "done");
-  if (visible.length === 0) return null;
+  const ownRunning = items.some((d) => d.state === "running");
+
+  const external = useQuery({
+    queryKey: qk.hfDownloads(container ?? ""),
+    queryFn: () => api.huggingFace.downloads(container!),
+    enabled: !!container,
+    refetchInterval: 2000,
+    retry: false,
+  });
+  const ext = external.data;
+
+  // Velocidad: diferencia entre dos consultas seguidas.
+  const last = useRef<{ bytes: number; at: number } | null>(null);
+  const [speed, setSpeed] = useState<number | null>(null);
+  useEffect(() => {
+    if (!ext) return;
+    const now = Date.now();
+    const prev = last.current;
+    if (prev && ext.total > 0 && ext.completed >= prev.bytes && now > prev.at) {
+      setSpeed(((ext.completed - prev.bytes) * 1000) / (now - prev.at));
+    } else if (ext.total === 0) {
+      setSpeed(null);
+    }
+    last.current = { bytes: ext.completed, at: now };
+  }, [ext]);
+
+  // Cuando termina una descarga externa, se actualiza la lista de modelos instalados.
+  const wasActive = useRef(false);
+  const extActive = !!ext && (ext.cliModels.length > 0 || ext.total > 0);
+  useEffect(() => {
+    if (wasActive.current && !extActive) onFinished();
+    wasActive.current = extActive;
+  }, [extActive, onFinished]);
+
+  const extPct = ext && ext.total > 0 ? Math.min(100, (ext.completed / ext.total) * 100) : null;
+  const extDetail = (d: OllamaDownloads) =>
+    extPct != null
+      ? `Descargando ${extPct.toFixed(0)}% · ${formatBytes(d.completed)} de ${formatBytes(d.total)}${speed ? ` · ${formatBytes(speed)}/s` : ""}`
+      : "Preparando…";
+
+  // Las descargas externas: por nombre si se lanzaron con `ollama pull`; si no, una genérica
+  // (salvo que la esté haciendo Dockly, que ya sale arriba con su nombre).
+  const externalRows: { name: string; note: string }[] = !ext
+    ? []
+    : ext.cliModels.length > 0
+      ? ext.cliModels.map((m) => ({ name: m, note: "desde una terminal" }))
+      : ext.total > 0 && !ownRunning
+        ? [{ name: "Descarga sin nombre", note: "iniciada fuera de Dockly" }]
+        : [];
+
+  const empty = items.length === 0 && externalRows.length === 0;
+
   return (
-    <div className="space-y-2 rounded-lg border border-line bg-surface px-4 py-3">
-      {visible.map((d) => {
-        const pct = percentOf(d);
-        return (
-          <div key={d.ref} className="flex items-center gap-3">
-            {d.state === "running" ? (
-              <Spinner size={13} className="text-accent" />
-            ) : (
-              <AlertTriangle size={13} className={d.state === "error" ? "text-danger" : "text-fg-faint"} />
-            )}
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-mono text-xs text-fg">{d.ref}</p>
-              <p className={cn("truncate text-2xs", d.state === "error" ? "text-danger" : "text-fg-faint")}>
-                {d.state === "error"
-                  ? d.error
-                  : d.state === "cancelled"
-                    ? "Cancelada · si la repites, continúa donde se quedó"
-                    : pct != null
-                      ? `${statusLabel(d.status)} ${pct.toFixed(0)}% · ${formatBytes(d.completed ?? 0)} de ${formatBytes(d.total ?? 0)}`
-                      : statusLabel(d.status)}
-              </p>
-            </div>
-            {d.state === "running" ? (
-              <Button size="sm" variant="ghost" onClick={() => cancel(d.ref)}>
-                Cancelar
-              </Button>
-            ) : (
-              <IconButton label="Quitar de la lista" onClick={() => clear(d.ref)}>
-                <X size={14} />
-              </IconButton>
-            )}
-          </div>
-        );
-      })}
-    </div>
+    <section className="rounded-lg border border-line bg-surface">
+      <header className="flex items-center gap-2 border-b border-line px-4 py-2 text-2xs font-medium tracking-wide text-fg-faint uppercase">
+        Descargas
+        {(ownRunning || extActive) && <Spinner size={11} className="text-accent" />}
+      </header>
+      {empty ? (
+        <p className="px-4 py-3 text-xs text-fg-faint">
+          No hay descargas en curso.
+          {!!ext?.stalled &&
+            ` Hay ${ext.stalled} ${ext.stalled === 1 ? "descarga cortada" : "descargas cortadas"} a medias: si la repites, continúa donde se quedó.`}
+        </p>
+      ) : (
+        <ul className="max-h-48 overflow-y-auto">
+          {items.map((d) => {
+            const pct = percentOf(d);
+            return (
+              <DownloadRow
+                key={d.ref}
+                name={d.ref}
+                state={d.state === "running" ? "running" : d.state === "error" ? "error" : "idle"}
+                pct={pct}
+                detail={
+                  d.state === "error"
+                    ? (d.error ?? "Error")
+                    : d.state === "cancelled"
+                      ? "Cancelada · si la repites, continúa donde se quedó"
+                      : pct != null
+                        ? `${statusLabel(d.status)} ${pct.toFixed(0)}% · ${formatBytes(d.completed ?? 0)} de ${formatBytes(d.total ?? 0)}`
+                        : statusLabel(d.status)
+                }
+                action={
+                  d.state === "running" ? (
+                    <Button size="sm" variant="ghost" onClick={() => cancel(d.ref)}>
+                      Cancelar
+                    </Button>
+                  ) : (
+                    <IconButton label="Quitar de la lista" onClick={() => clear(d.ref)}>
+                      <X size={14} />
+                    </IconButton>
+                  )
+                }
+              />
+            );
+          })}
+          {ext &&
+            externalRows.map((r) => (
+              <DownloadRow
+                key={`ext:${r.name}`}
+                name={r.name}
+                state="running"
+                pct={extPct}
+                detail={`${extDetail(ext)} · ${r.note}`}
+              />
+            ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

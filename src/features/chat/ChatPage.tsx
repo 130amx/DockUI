@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router";
-import { MessageSquarePlus, NotebookText, Trash2, TriangleAlert } from "lucide-react";
+import { MessageSquarePlus, NotebookText, Trash2, TriangleAlert, Wrench } from "lucide-react";
 import { LogoMark, Spinner } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { formatRelative } from "@/lib/format";
@@ -80,7 +80,7 @@ function Message({ m }: { m: UiMessage }) {
       </div>
     );
   }
-  const waiting = m.status === "streaming" && !m.content;
+  const waiting = m.status === "streaming" && !m.content && !m.toolCalls?.length;
   return (
     <div className="text-sm leading-relaxed text-fg">
       {waiting ? (
@@ -88,8 +88,9 @@ function Message({ m }: { m: UiMessage }) {
           <Spinner size={12} /> Cargando el modelo…
         </div>
       ) : (
-        <MessageContent content={m.content} />
+        m.content && <MessageContent content={m.content} />
       )}
+      {m.toolCalls && m.toolCalls.length > 0 && <ToolCalls calls={m.toolCalls} />}
       {m.status === "streaming" && m.content && (
         <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse rounded-sm bg-fg-muted align-text-bottom" />
       )}
@@ -107,6 +108,62 @@ function Message({ m }: { m: UiMessage }) {
           {m.stats.tokensPerSecond ? ` · ${m.stats.tokensPerSecond.toFixed(1)} tok/s` : ""}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Qué supondría ejecutar cada herramienta de verdad. */
+const LEVEL: Record<string, { label: string; hint: string; cls: string } | undefined> = {
+  read: {
+    label: "Solo lee",
+    hint: "Solo consulta información: se podría hacer sin preguntarte.",
+    cls: "border-success/25 bg-success/10 text-success",
+  },
+  write: {
+    label: "Pediría permiso",
+    hint: "Cambia algo en tu PC o tus notas: antes de hacerlo te pediría permiso.",
+    cls: "border-warning/25 bg-warning/10 text-warning",
+  },
+  danger: {
+    label: "Peligrosa",
+    hint: "Borra, ejecuta comandos o descarga: siempre necesitaría tu confirmación.",
+    cls: "border-danger/25 bg-danger/10 text-danger",
+  },
+};
+
+/** Herramientas que pidió el modelo. Son simuladas: Dockly no ejecuta nada. */
+function ToolCalls({ calls }: { calls: NonNullable<UiMessage["toolCalls"]> }) {
+  return (
+    <div className="mt-2 space-y-1.5">
+      {calls.map((c, i) => (
+        <div key={i} className="rounded-lg border border-line bg-subtle px-3 py-2">
+          <div className="flex items-center gap-2 text-xs">
+            <Wrench size={12} className="shrink-0 text-accent" />
+            <span className="font-mono font-medium text-fg">{c.name}</span>
+            {c.level && LEVEL[c.level] && (
+              <span
+                title={LEVEL[c.level]!.hint}
+                className={cn("rounded-full border px-1.5 py-px text-2xs font-medium", LEVEL[c.level]!.cls)}
+              >
+                {LEVEL[c.level]!.label}
+              </span>
+            )}
+            <span className="ml-auto text-2xs text-fg-faint">simulada · no se ha ejecutado</span>
+          </div>
+          {Object.keys(c.arguments).length > 0 && (
+            <dl className="selectable mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 font-mono text-2xs">
+              {Object.entries(c.arguments).map(([k, v]) => (
+                <div key={k} className="contents">
+                  <dt className="text-fg-faint">{k}</dt>
+                  <dd className="break-words whitespace-pre-wrap text-fg-muted">
+                    {typeof v === "string" ? v : JSON.stringify(v)}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+      ))}
     </div>
   );
 }
@@ -138,7 +195,8 @@ export function ChatPage() {
   const activeId = useChat((s) => s.activeId);
   const preferredModelId = useChat((s) => s.preferredModelId);
   const streaming = useChat((s) => (activeId ? !!s.streaming[activeId] : false));
-  const { send, stop, setModel } = useChat.getState();
+  const toolsEnabled = useChat((s) => s.toolsEnabled);
+  const { send, stop, setModel, setToolsEnabled } = useChat.getState();
   const models = useAiModels();
 
   const conversation = conversations.find((c) => c.id === activeId) ?? null;
@@ -186,6 +244,25 @@ export function ChatPage() {
       onSend={(text) => selected && void send(text, selected)}
       onStop={() => activeId && stop(activeId)}
       picker={picker}
+      extra={
+        <button
+          type="button"
+          onClick={() => setToolsEnabled(!toolsEnabled)}
+          aria-pressed={toolsEnabled}
+          title={
+            toolsEnabled
+              ? "Modo herramientas activado: el modelo puede pedir herramientas (simuladas, no se ejecutan)"
+              : "Activar modo herramientas (para probar si el modelo sabe usarlas)"
+          }
+          className={cn(
+            "flex h-7 items-center gap-1.5 rounded-md px-2 text-xs transition-colors duration-120",
+            toolsEnabled ? "bg-accent/15 text-accent" : "text-fg-faint hover:bg-surface-hover hover:text-fg-muted",
+          )}
+        >
+          <Wrench size={13} />
+          Herramientas
+        </button>
+      }
       placeholder={selected ? `Escribe a ${selected.name}…` : "Pregunta lo que quieras…"}
     />
   );

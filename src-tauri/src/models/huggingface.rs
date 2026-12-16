@@ -51,6 +51,23 @@ pub struct OllamaTarget {
     pub issue: Option<String>,
 }
 
+/// Descargas que está haciendo un contenedor Ollama, las inicie Dockly o no
+/// (por ejemplo `docker exec ollama ollama pull …` desde una terminal).
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct OllamaDownloads {
+    /// Modelos pedidos con `ollama pull` dentro del contenedor (los de la API no salen aquí).
+    pub cli_models: Vec<String>,
+    /// Bytes ya descargados de los archivos que se están escribiendo ahora.
+    #[ts(type = "number")]
+    pub completed: u64,
+    #[ts(type = "number")]
+    pub total: u64,
+    /// Archivos de descarga a medias que no avanzan (descargas cortadas).
+    pub stalled: u32,
+}
+
 /// Progreso de una descarga, enviado por streaming.
 #[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase", tag = "type")]
