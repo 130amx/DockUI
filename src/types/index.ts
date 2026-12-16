@@ -32,6 +32,8 @@ export type { GpuInfo } from "./generated/GpuInfo";
 export type { GpuContainer } from "./generated/GpuContainer";
 export type { GpuModel } from "./generated/GpuModel";
 export type { GpuStatus } from "./generated/GpuStatus";
+export type { DockerDesktopInfo } from "./generated/DockerDesktopInfo";
+export type { DesktopInstallProgress } from "./generated/DesktopInstallProgress";
 export type { CreateProgress } from "./generated/CreateProgress";
 export type { HfModel } from "./generated/HfModel";
 export type { HfQuant } from "./generated/HfQuant";

@@ -5,6 +5,7 @@ pub mod ai;
 pub mod cli;
 pub mod connection;
 pub mod containers;
+pub mod desktop;
 pub mod diagnostics;
 pub mod events;
 pub mod gpu;

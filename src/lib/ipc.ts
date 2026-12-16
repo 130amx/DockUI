@@ -1,6 +1,8 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
   AiDiscovery,
+  DesktopInstallProgress,
+  DockerDesktopInfo,
   CliEvent,
   LogEvent,
   ShellEvent,
@@ -65,6 +67,14 @@ export const api = {
     engineStatus: () => call<EngineStatus>("get_engine_status"),
     retryConnection: () => call<EngineStatus>("retry_connection"),
     launchDockerDesktop: () => call<void>("launch_docker_desktop"),
+    /** Versión de Docker Desktop instalada y la última publicada. */
+    dockerDesktopInfo: () => call<DockerDesktopInfo>("get_docker_desktop_info"),
+    /** Descarga e instala (o actualiza) Docker Desktop. `true`: hay que reiniciar Windows. */
+    installDockerDesktop(onProgress: (p: DesktopInstallProgress) => void) {
+      const progress = new Channel<DesktopInstallProgress>();
+      progress.onmessage = onProgress;
+      return call<boolean>("install_docker_desktop", { progress });
+    },
     dashboardSummary: () => call<DashboardSummary>("get_dashboard_summary"),
     gpuStatus: () => call<GpuStatus>("get_gpu_status"),
     /** Vuelve a crear el contenedor con la gráfica (mismos datos). Devuelve el id nuevo. */

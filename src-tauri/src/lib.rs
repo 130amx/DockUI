@@ -54,6 +54,8 @@ pub fn run() {
             commands::system::launch_docker_desktop,
             commands::system::get_dashboard_summary,
             commands::system::get_gpu_status,
+            commands::system::get_docker_desktop_info,
+            commands::system::install_docker_desktop,
             commands::system::enable_container_gpu,
             commands::system::subscribe_resource_stats,
             commands::system::unsubscribe_resource_stats,

@@ -22,7 +22,7 @@ Si tienes las dos, Dockly muestra tus notas de NodeX en un apartado propio y gua
 | | Dockly | NodeX |
 | --- | --- | --- |
 | Windows 10 u 11 (64 bits) | ✔ | ✔ |
-| [Docker Desktop](https://www.docker.com/products/docker-desktop/) | ✔ | — |
+| [Docker Desktop](https://www.docker.com/products/docker-desktop/) | ✔ (si no lo tienes, Dockly lo instala) | — |
 | [Claude Code](https://claude.com/claude-code) | — | Opcional, para la conexión con Claude |
 | WebView2 | Viene con Windows 11. Si falta, el instalador lo descarga solo. | |
 | Gráfica NVIDIA con driver actualizado | Opcional, para acelerar la IA (Docker Desktop con WSL 2) | — |
@@ -31,7 +31,7 @@ Si tienes las dos, Dockly muestra tus notas de NodeX en un apartado propio y gua
 
 | Sección | Qué hace |
 | --- | --- |
-| **Dashboard** | Muestra el estado de Docker y el uso de CPU y memoria en directo. Si Docker Desktop está cerrado, lo arranca. |
+| **Dashboard** | Muestra el estado de Docker y el uso de CPU y memoria en directo. Si Docker Desktop está cerrado, lo arranca; si no está instalado, lo descarga e instala (instalador oficial, con la firma comprobada); y avisa cuando hay una versión nueva para actualizarlo con un botón. |
 | **Gráfica** | Detecta tu gráfica NVIDIA y muestra su memoria (VRAM), uso, temperatura y consumo, qué contenedores la usan y cuánto de cada modelo cabe en ella. Si un contenedor de IA no la usa, la activa con un clic sin perder datos. |
 | **Contenedores** | Iniciar, detener, reiniciar, pausar, crear y eliminar contenedores. Incluye logs en directo y una shell dentro del contenedor. Al crearlos, «Usar la gráfica» se activa sola con imágenes de IA (Ollama, vLLM, ComfyUI…). |
 | **Chat** | Conversa con tus modelos de IA locales (Ollama o Docker Model Runner). Adjunta imágenes (modelos con visión, como qwen3.5) y archivos de texto o código con el clip, arrastrándolos o pegándolos. Ajusta sola la memoria (contexto) que necesita cada conversación, hasta el máximo que admite cada modelo. Muestra qué parte del modelo va en la gráfica. Con NodeX, consulta tus notas antes de responder y te dice cuáles usó. |

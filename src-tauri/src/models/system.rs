@@ -144,3 +144,41 @@ pub struct DockerEvent {
     pub action: String,
     pub id: Option<String>,
 }
+
+/// Docker Desktop: versión instalada y la última publicada por Docker.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct DockerDesktopInfo {
+    /// Versión instalada (p. ej. "4.98.0"); `None` si no está instalado.
+    pub installed: Option<String>,
+    /// Última versión publicada; `None` si no se pudo consultar (sin internet…).
+    pub latest: Option<String>,
+    /// Tamaño del instalador, en bytes.
+    #[ts(type = "number | null")]
+    pub download_size: Option<u64>,
+    /// Hay una versión más nueva que la instalada.
+    pub update_available: bool,
+    /// Dockly puede instalarlo por ti (Windows de 64 bits).
+    pub can_install: bool,
+}
+
+/// Progreso de la instalación o actualización de Docker Desktop.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase", tag = "stage")]
+#[ts(export)]
+pub enum DesktopInstallProgress {
+    /// Descargando el instalador oficial.
+    Downloading {
+        #[ts(type = "number")]
+        downloaded: u64,
+        #[ts(type = "number | null")]
+        total: Option<u64>,
+    },
+    /// Comprobando la firma digital del instalador.
+    Verifying,
+    /// Instalando: Windows pide permiso de administrador.
+    Installing,
+    /// Terminado. `restart`: Windows necesita reiniciarse para acabar (WSL).
+    Done { restart: bool },
+}

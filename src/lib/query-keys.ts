@@ -5,6 +5,7 @@
  */
 export const qk = {
   engineStatus: ["engine", "status"] as const,
+  dockerDesktop: ["engine", "docker-desktop"] as const,
   settings: ["settings"] as const,
   docker: ["docker"] as const,
   dashboard: ["docker", "dashboard"] as const,

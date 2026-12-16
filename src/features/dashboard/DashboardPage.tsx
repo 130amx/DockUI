@@ -15,6 +15,7 @@ import { EngineCard } from "./EngineCard";
 import { RecentContainers } from "./RecentContainers";
 import { useResourceStats } from "./useResourceStats";
 import { GpuCard } from "@/features/gpu/GpuCard";
+import { DockerUpdateBanner } from "@/features/connection/DockerDesktopSetup";
 
 /** Barra segmentada running / paused / stopped. */
 function StateBar({ c }: { c: ContainerCounts }) {
@@ -98,6 +99,8 @@ export function DashboardPage() {
       )}
 
       {/* Modo simple: solo contenedores e imágenes (sin enlace). Modo avanzado: las cuatro, con acceso a su sección. */}
+      {connected && <DockerUpdateBanner />}
+
       <section
         className={cn(
           "grid grid-cols-1 gap-3 sm:grid-cols-2",

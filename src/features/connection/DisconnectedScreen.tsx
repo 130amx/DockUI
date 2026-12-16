@@ -5,6 +5,7 @@ import { Button, Spinner } from "@/components/ui";
 import { api } from "@/lib/ipc";
 import { qk } from "@/lib/query-keys";
 import type { EngineState, EngineStatus } from "@/types";
+import { InstallDockerPanel } from "./DockerDesktopSetup";
 
 interface Guide {
   icon: React.ReactNode;
@@ -31,12 +32,8 @@ const guides: Record<Exclude<EngineState, "connected">, Guide> = {
   notInstalled: {
     icon: <Download size={18} strokeWidth={1.75} />,
     title: "Docker no está instalado",
-    description: "Dockly necesita Docker Engine para gestionar contenedores.",
-    steps: [
-      <>Descarga Docker Desktop desde {code("docs.docker.com/desktop/setup/install/windows-install")}</>,
-      <>Durante la instalación, activa el backend <b className="font-medium text-fg">WSL 2</b> (recomendado).</>,
-      <>Inicia Docker Desktop y vuelve a Dockly: la conexión será automática.</>,
-    ],
+    description: "Dockly necesita Docker para gestionar contenedores. Puedes instalarlo desde aquí mismo.",
+    steps: [],
   },
   permissionDenied: {
     icon: <ShieldAlert size={18} strokeWidth={1.75} />,
@@ -124,9 +121,19 @@ export function DisconnectedScreen({
           </ol>
         )}
 
+        {state === "notInstalled" && !status?.launching && (
+          <>
+            <InstallDockerPanel />
+            <p className="mt-3 text-xs text-fg-faint">
+              ¿Prefieres hacerlo tú? Descárgalo de {code("docs.docker.com/desktop/setup/install/windows-install")}, actívale{" "}
+              WSL 2 y vuelve a Dockly: se conectará solo.
+            </p>
+          </>
+        )}
+
         <div className="mt-8 flex flex-wrap items-center gap-2">
           <Button
-            variant="primary"
+            variant={state === "notInstalled" ? "secondary" : "primary"}
             icon={<RotateCw size={14} />}
             loading={retry.isPending}
             onClick={() => retry.mutate()}

@@ -5,9 +5,11 @@ use std::sync::Arc;
 use tauri::ipc::Channel;
 use tauri::State;
 
-use crate::docker::{gpu, stats::StatsHub, supervisor::Engine, system};
+use crate::docker::{desktop, gpu, stats::StatsHub, supervisor::Engine, system};
 use crate::error::{AppError, AppResult};
-use crate::models::{DashboardSummary, EngineStatus, GpuStatus, ResourceSample};
+use crate::models::{
+    DashboardSummary, DesktopInstallProgress, DockerDesktopInfo, EngineStatus, GpuStatus, ResourceSample,
+};
 use crate::settings::{Settings, SettingsStore};
 
 #[tauri::command]
@@ -46,6 +48,30 @@ pub fn set_settings(store: State<'_, Arc<SettingsStore>>, mut settings: Settings
 pub async fn get_dashboard_summary(engine: State<'_, Arc<Engine>>) -> AppResult<DashboardSummary> {
     let docker = engine.client().await?;
     system::dashboard_summary(&docker).await
+}
+
+/// Versión de Docker Desktop instalada y la última publicada.
+#[tauri::command]
+pub async fn get_docker_desktop_info() -> DockerDesktopInfo {
+    desktop::info().await
+}
+
+/// Descarga e instala (o actualiza) Docker Desktop y lo arranca.
+/// Devuelve `true` si Windows necesita reiniciarse para terminar.
+#[tauri::command]
+pub async fn install_docker_desktop(
+    engine: State<'_, Arc<Engine>>,
+    progress: Channel<DesktopInstallProgress>,
+) -> AppResult<bool> {
+    let restart = desktop::install(|p| {
+        let _ = progress.send(p);
+    })
+    .await?;
+    if !restart {
+        // Recién instalado: se abre para que el Engine arranque y Dockly conecte.
+        let _ = engine.launch_docker_desktop();
+    }
+    Ok(restart)
 }
 
 /// La gráfica: uso, contenedores con acceso y modelos de Ollama cargados.
