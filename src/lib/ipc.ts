@@ -24,6 +24,7 @@ import type {
   ChatChunk,
   ChatMessage,
   DashboardSummary,
+  GpuStatus,
   EngineStatus,
   ResourceSample,
   Settings,
@@ -64,6 +65,9 @@ export const api = {
     retryConnection: () => call<EngineStatus>("retry_connection"),
     launchDockerDesktop: () => call<void>("launch_docker_desktop"),
     dashboardSummary: () => call<DashboardSummary>("get_dashboard_summary"),
+    gpuStatus: () => call<GpuStatus>("get_gpu_status"),
+    /** Vuelve a crear el contenedor con la gráfica (mismos datos). Devuelve el id nuevo. */
+    enableGpu: (id: string) => call<string>("enable_container_gpu", { id }),
   },
   containers: {
     list: () => call<ContainerItem[]>("list_containers"),

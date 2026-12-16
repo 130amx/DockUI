@@ -8,6 +8,7 @@ import type { AiModel } from "@/types";
 import { Composer } from "./Composer";
 import { MessageContent } from "./MessageContent";
 import { ModelPicker } from "./ModelPicker";
+import { GpuFit } from "@/features/gpu/GpuFit";
 import { useChat, type UiMessage } from "./store";
 import { useAiModels } from "./useAiModels";
 
@@ -163,15 +164,18 @@ export function ChatPage() {
   }, [activeId]);
 
   const picker = (
-    <ModelPicker
-      data={models.data}
-      loading={models.isPending}
-      refreshing={models.isFetching}
-      onRefresh={() => void models.refetch()}
-      selected={selected}
-      onSelect={setModel}
-      disabled={streaming}
-    />
+    <div className="flex min-w-0 items-center gap-1">
+      <ModelPicker
+        data={models.data}
+        loading={models.isPending}
+        refreshing={models.isFetching}
+        onRefresh={() => void models.refetch()}
+        selected={selected}
+        onSelect={setModel}
+        disabled={streaming}
+      />
+      <GpuFit model={selected} />
+    </div>
   );
 
   const composer = (

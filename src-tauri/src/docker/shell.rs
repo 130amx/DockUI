@@ -208,6 +208,7 @@ mod tests {
                 restart_policy: "no".into(),
                 command: Some("sleep 120".into()),
                 start: true,
+                gpu: None,
             },
             |_| {},
         )

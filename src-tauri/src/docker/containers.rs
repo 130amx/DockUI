@@ -10,7 +10,7 @@ use bollard::query_parameters::{
 };
 use bollard::Docker;
 
-use crate::docker::{images, system};
+use crate::docker::{gpu, images, system};
 use crate::error::{AppError, AppResult};
 use crate::models::{
     ContainerAction, ContainerDetails, ContainerItem, CreateContainerSpec, CreateProgress, KeyValue,
@@ -81,6 +81,7 @@ pub async fn inspect(docker: &Docker, id: &str) -> AppResult<ContainerDetails> {
 
     let config = c.config.clone().unwrap_or_default();
     let host = c.host_config.clone().unwrap_or_default();
+    let gpu = gpu::wants_gpu(host.device_requests.as_deref());
     let state = c.state.clone().unwrap_or_default();
     let net = c.network_settings.clone().unwrap_or_default();
 
@@ -173,6 +174,7 @@ pub async fn inspect(docker: &Docker, id: &str) -> AppResult<ContainerDetails> {
                 gateway: e.gateway.filter(|s| !s.is_empty()),
             })
             .collect(),
+        gpu,
         raw,
     })
 }
@@ -287,6 +289,7 @@ fn build_config(spec: &CreateContainerSpec, image: &str) -> AppResult<ContainerC
             port_bindings: (!bindings.is_empty()).then_some(bindings),
             binds: (!binds.is_empty()).then_some(binds),
             restart_policy: Some(RestartPolicy { name: Some(restart), maximum_retry_count: None }),
+            device_requests: spec.gpu.unwrap_or(false).then(|| vec![gpu::all_gpus()]),
             ..Default::default()
         }),
         ..Default::default()
@@ -387,6 +390,7 @@ mod tests {
             restart_policy: "unless-stopped".into(),
             command: Some(r#"sh -c "sleep 300""#.into()),
             start: true,
+            gpu: None,
         };
         let id = create(&docker, spec, |p| stages.push(format!("{p:?}"))).await.expect("crear");
         println!("etapas: {}", stages.len());

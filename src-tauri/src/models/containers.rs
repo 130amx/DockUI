@@ -85,6 +85,8 @@ pub struct ContainerDetails {
     pub ports: Vec<PortBrief>,
     pub mounts: Vec<MountInfo>,
     pub networks: Vec<NetworkAttachment>,
+    /// Tiene acceso a la gráfica.
+    pub gpu: bool,
     /// Respuesta completa de `docker inspect`, formateada.
     pub raw: String,
 }
@@ -127,6 +129,10 @@ pub struct CreateContainerSpec {
     /// Comando que sustituye al de la imagen (opcional).
     pub command: Option<String>,
     pub start: bool,
+    /// Dar al contenedor acceso a la gráfica NVIDIA (`--gpus all`).
+    #[serde(default)]
+    #[ts(optional)]
+    pub gpu: Option<bool>,
 }
 
 /// Progreso de la creación, enviado por streaming.

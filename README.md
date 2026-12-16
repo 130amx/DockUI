@@ -4,7 +4,7 @@
 
 Dos apps de escritorio para Windows que funcionan solas o juntas:
 
-- **Dockly** es una interfaz para Docker: contenedores, imágenes, volúmenes, redes, logs, terminal y un chat con modelos de IA locales (Ollama).
+- **Dockly** es una interfaz para Docker: contenedores, imágenes, volúmenes, redes, logs, terminal y un chat con modelos de IA locales (Ollama). Detecta tu gráfica NVIDIA y la usa para que los modelos vayan rápido.
 - **NodeX** es una app de notas en Markdown, al estilo Obsidian. Incluye grafo, búsqueda, plantillas, nota diaria y el historial de tus chats con Claude y con Dockly. También puede conectarse a **Claude Code** para que Claude consulte tus notas antes de responder.
 
 Si tienes las dos, Dockly muestra tus notas de NodeX en un apartado propio y guarda allí sus chats.
@@ -25,16 +25,18 @@ Si tienes las dos, Dockly muestra tus notas de NodeX en un apartado propio y gua
 | [Docker Desktop](https://www.docker.com/products/docker-desktop/) | ✔ | — |
 | [Claude Code](https://claude.com/claude-code) | — | Opcional, para la conexión con Claude |
 | WebView2 | Viene con Windows 11. Si falta, el instalador lo descarga solo. | |
+| Gráfica NVIDIA con driver actualizado | Opcional, para acelerar la IA (Docker Desktop con WSL 2) | — |
 
 ## Dockly
 
 | Sección | Qué hace |
 | --- | --- |
 | **Dashboard** | Muestra el estado de Docker y el uso de CPU y memoria en directo. Si Docker Desktop está cerrado, lo arranca. |
-| **Contenedores** | Iniciar, detener, reiniciar, pausar, crear y eliminar contenedores. Incluye logs en directo y una shell dentro del contenedor. |
-| **Chat** | Conversa con tus modelos de IA locales (Ollama o Docker Model Runner). Con NodeX, consulta tus notas antes de responder y te dice cuáles usó. |
+| **Gráfica** | Detecta tu gráfica NVIDIA y muestra su memoria (VRAM), uso, temperatura y consumo, qué contenedores la usan y cuánto de cada modelo cabe en ella. Si un contenedor de IA no la usa, la activa con un clic sin perder datos. |
+| **Contenedores** | Iniciar, detener, reiniciar, pausar, crear y eliminar contenedores. Incluye logs en directo y una shell dentro del contenedor. Al crearlos, «Usar la gráfica» se activa sola con imágenes de IA (Ollama, vLLM, ComfyUI…). |
+| **Chat** | Conversa con tus modelos de IA locales (Ollama o Docker Model Runner). Muestra qué parte del modelo va en la gráfica. Con NodeX, consulta tus notas antes de responder y te dice cuáles usó. |
 | **NodeX** *(extensión)* | Tus notas de NodeX dentro de Dockly. Necesita NodeX instalado. |
-| **Hugging Face** *(extensión)* | Busca modelos GGUF y descárgalos a Ollama. |
+| **Hugging Face** *(extensión)* | Busca modelos GGUF y descárgalos a Ollama. Si no tienes Ollama, lo crea con un clic, ya con tu gráfica. |
 | **Imágenes, Volúmenes, Redes, Terminal** *(avanzado)* | Gestión completa. Se activan en Ajustes → Opciones avanzadas. |
 
 Todas las acciones destructivas piden confirmación. Dockly no guarda credenciales: habla con Docker por su conexión local y con Hugging Face solo con peticiones públicas.

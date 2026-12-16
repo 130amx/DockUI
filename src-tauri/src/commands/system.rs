@@ -5,9 +5,9 @@ use std::sync::Arc;
 use tauri::ipc::Channel;
 use tauri::State;
 
-use crate::docker::{stats::StatsHub, supervisor::Engine, system};
+use crate::docker::{gpu, stats::StatsHub, supervisor::Engine, system};
 use crate::error::{AppError, AppResult};
-use crate::models::{DashboardSummary, EngineStatus, ResourceSample};
+use crate::models::{DashboardSummary, EngineStatus, GpuStatus, ResourceSample};
 use crate::settings::{Settings, SettingsStore};
 
 #[tauri::command]
@@ -46,6 +46,20 @@ pub fn set_settings(store: State<'_, Arc<SettingsStore>>, mut settings: Settings
 pub async fn get_dashboard_summary(engine: State<'_, Arc<Engine>>) -> AppResult<DashboardSummary> {
     let docker = engine.client().await?;
     system::dashboard_summary(&docker).await
+}
+
+/// La gráfica: uso, contenedores con acceso y modelos de Ollama cargados.
+#[tauri::command]
+pub async fn get_gpu_status(engine: State<'_, Arc<Engine>>) -> AppResult<GpuStatus> {
+    let docker = engine.client().await?;
+    gpu::status(&docker).await
+}
+
+/// Vuelve a crear un contenedor con acceso a la gráfica (mismos datos y nombre).
+#[tauri::command]
+pub async fn enable_container_gpu(engine: State<'_, Arc<Engine>>, id: String) -> AppResult<String> {
+    let docker = engine.client().await?;
+    gpu::enable(&docker, &id).await
 }
 
 #[tauri::command]

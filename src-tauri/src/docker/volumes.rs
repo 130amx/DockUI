@@ -183,6 +183,7 @@ mod tests {
                 restart_policy: "no".into(),
                 command: Some("dd if=/dev/zero of=/data/f bs=1024 count=1024".into()),
                 start: true,
+                gpu: None,
             },
             |_| {},
         )

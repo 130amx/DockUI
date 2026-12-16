@@ -14,6 +14,7 @@ import { ResourcePanel } from "./ResourcePanel";
 import { EngineCard } from "./EngineCard";
 import { RecentContainers } from "./RecentContainers";
 import { useResourceStats } from "./useResourceStats";
+import { GpuCard } from "@/features/gpu/GpuCard";
 
 /** Barra segmentada running / paused / stopped. */
 function StateBar({ c }: { c: ContainerCounts }) {
@@ -151,6 +152,12 @@ export function DashboardPage() {
         />
         {status && <EngineCard status={status} />}
       </section>
+
+      {connected && (
+        <section className="mt-3">
+          <GpuCard />
+        </section>
+      )}
 
       <section className="mt-3">
         <RecentContainers items={s?.recent} loading={loading} />

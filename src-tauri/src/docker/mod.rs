@@ -7,6 +7,7 @@ pub mod connection;
 pub mod containers;
 pub mod diagnostics;
 pub mod events;
+pub mod gpu;
 pub mod images;
 pub mod logs;
 pub mod networks;

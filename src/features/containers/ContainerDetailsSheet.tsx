@@ -334,6 +334,7 @@ function Summary({ d }: { d: ContainerDetails }) {
           {RESTART_LABEL[d.restartPolicy] ?? d.restartPolicy}
         </Row>
         <Row label="Reinicios">{d.restartCount}</Row>
+        <Row label="Gráfica">{d.gpu ? "Sí, tiene acceso a la gráfica" : "No"}</Row>
       </div>
     </div>
   );

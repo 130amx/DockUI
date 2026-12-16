@@ -169,6 +169,7 @@ mod tests {
                 restart_policy: "no".into(),
                 command: Some(r#"sh -c "for i in 1 2 3; do echo linea $i; sleep 0.3; done; echo fallo >&2; printf 'ñandú ✓'""#.into()),
                 start: true,
+                gpu: None,
             },
             |_| {},
         )

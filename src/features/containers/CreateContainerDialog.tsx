@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
-import { Button, Checkbox, Dialog, Field, IconButton, Input, Select, toast } from "@/components/ui";
+import { Button, Checkbox, Dialog, Field, IconButton, Input, Select, Switch, toast } from "@/components/ui";
+import { imageWantsGpu, useGpu } from "@/features/gpu/useGpu";
 import { api } from "@/lib/ipc";
 import { qk } from "@/lib/query-keys";
 import type { CreateProgress, KeyValue } from "@/types";
@@ -34,6 +35,8 @@ function initial() {
     restart: "no",
     command: "",
     start: true,
+    /** null: según la imagen (las de IA, con gráfica). */
+    gpu: null as boolean | null,
   };
 }
 
@@ -67,6 +70,9 @@ export function CreateContainerDialog({
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<CreateProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { data: gpuStatus, gpu } = useGpu(15_000, open);
+  const canGpu = !!gpu && !!gpuStatus?.dockerReady;
+  const useGpuNow = canGpu && (form.gpu ?? imageWantsGpu(form.image.trim()));
 
   useEffect(() => {
     if (open && initialImage) setForm((f) => ({ ...f, image: initialImage }));
@@ -122,6 +128,7 @@ export function CreateContainerDialog({
           restartPolicy: form.restart,
           command: form.command.trim() || null,
           start: form.start,
+          gpu: useGpuNow,
         },
         setProgress,
       );
@@ -327,6 +334,21 @@ export function CreateContainerDialog({
               />
             </Field>
           </div>
+
+          {canGpu && (
+            <div className="flex items-center justify-between gap-4 rounded-md border border-line px-3 py-2.5">
+              <div className="min-w-0">
+                <div className="text-sm text-fg">Usar la gráfica</div>
+                <div className="text-xs text-fg-faint">
+                  {gpu.name} · {Math.round(gpu.memoryTotalMb / 1024)} GB de VRAM.{" "}
+                  {form.gpu == null && imageWantsGpu(form.image.trim())
+                    ? "Activada porque esta imagen la aprovecha (IA, modelos…)."
+                    : "Para IA, modelos y vídeo: va mucho más rápido."}
+                </div>
+              </div>
+              <Switch checked={useGpuNow} onChange={(v) => set("gpu", v)} label="Usar la gráfica" />
+            </div>
+          )}
 
           <Checkbox checked={form.start} onChange={(v) => set("start", v)} label="Iniciar al crearlo" />
         </fieldset>

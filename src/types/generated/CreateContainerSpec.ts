@@ -11,4 +11,8 @@ restartPolicy: string,
 /**
  * Comando que sustituye al de la imagen (opcional).
  */
-command: string | null, start: boolean, };
+command: string | null, start: boolean, 
+/**
+ * Dar al contenedor acceso a la gráfica NVIDIA (`--gpus all`).
+ */
+gpu?: boolean, };

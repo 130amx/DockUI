@@ -8,6 +8,7 @@ export const qk = {
   settings: ["settings"] as const,
   docker: ["docker"] as const,
   dashboard: ["docker", "dashboard"] as const,
+  gpu: ["docker", "gpu"] as const,
   aiModels: ["docker", "ai-models"] as const,
   containers: ["docker", "containers"] as const,
   container: (id: string) => ["docker", "containers", id] as const,

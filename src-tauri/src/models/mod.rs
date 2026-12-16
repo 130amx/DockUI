@@ -3,6 +3,7 @@
 
 pub mod chat;
 pub mod containers;
+pub mod gpu;
 pub mod huggingface;
 pub mod images;
 pub mod storage;
@@ -11,6 +12,7 @@ pub mod system;
 
 pub use chat::*;
 pub use containers::*;
+pub use gpu::*;
 pub use huggingface::*;
 pub use images::*;
 pub use storage::*;

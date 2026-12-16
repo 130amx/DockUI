@@ -53,6 +53,8 @@ pub fn run() {
             commands::system::retry_connection,
             commands::system::launch_docker_desktop,
             commands::system::get_dashboard_summary,
+            commands::system::get_gpu_status,
+            commands::system::enable_container_gpu,
             commands::system::subscribe_resource_stats,
             commands::system::unsubscribe_resource_stats,
             commands::system::get_settings,

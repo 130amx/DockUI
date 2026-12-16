@@ -15,6 +15,7 @@ import {
 import { cn } from "@/lib/cn";
 import { formatBytes } from "@/lib/format";
 import { api } from "@/lib/ipc";
+import { useGpu } from "@/features/gpu/useGpu";
 import { qk } from "@/lib/query-keys";
 import { useEngineStatus } from "@/features/connection/useEngineStatus";
 import { useAiModels } from "@/features/chat/useAiModels";
@@ -398,6 +399,9 @@ function Installed({ models, loading, onDeleted }: { models: AiModel[]; loading:
 /** Sin contenedor Ollama: explica y ofrece crearlo con un clic. */
 function NoOllama({ issue }: { issue: string | null }) {
   const qc = useQueryClient();
+  // Con gráfica NVIDIA, Ollama se crea con ella: los modelos van mucho más rápido.
+  const { data: gpuStatus } = useGpu(30_000);
+  const withGpu = !!gpuStatus?.gpus.length && gpuStatus.dockerReady;
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
 
@@ -414,6 +418,7 @@ function NoOllama({ issue }: { issue: string | null }) {
           restartPolicy: "unless-stopped",
           command: null,
           start: true,
+          gpu: withGpu,
         },
         (p) =>
           setProgress(
@@ -424,7 +429,7 @@ function NoOllama({ issue }: { issue: string | null }) {
                 : "Iniciando…",
           ),
       );
-      toast.success("Ollama está listo");
+      toast.success("Ollama está listo", withGpu ? `Usa tu gráfica (${gpuStatus?.gpus[0]?.name}).` : undefined);
       void qc.invalidateQueries({ queryKey: qk.docker });
     } catch (e) {
       toast.error("No se pudo crear el contenedor Ollama", (e as Error).message);

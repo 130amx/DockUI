@@ -9,6 +9,10 @@ import type { PortBrief } from "./PortBrief";
  */
 export type ContainerDetails = { id: string, name: string, image: string, imageId: string, state: string, created: string | null, startedAt: string | null, finishedAt: string | null, exitCode: bigint | null, error: string | null, health: string | null, restartCount: bigint, restartPolicy: string, command: string, workingDir: string | null, env: Array<KeyValue>, labels: Array<KeyValue>, ports: Array<PortBrief>, mounts: Array<MountInfo>, networks: Array<NetworkAttachment>, 
 /**
+ * Tiene acceso a la gráfica.
+ */
+gpu: boolean, 
+/**
  * Respuesta completa de `docker inspect`, formateada.
  */
 raw: string, };

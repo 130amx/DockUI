@@ -369,6 +369,7 @@ mod tests {
             restart_policy: "no".into(),
             command: None,
             start: false,
+            gpu: None,
         };
         let cid = containers::create(&docker, spec, |_| {}).await.expect("crear");
         let err = remove(&docker, &item.id).await.expect_err("debe negarse");
