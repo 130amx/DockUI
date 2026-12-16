@@ -19,7 +19,7 @@ use bollard::query_parameters::ListContainersOptionsBuilder;
 use bollard::Docker;
 use futures_util::StreamExt;
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{json, Value};
 use tauri::async_runtime::JoinHandle;
 use tauri::ipc::Channel;
 
@@ -130,7 +130,7 @@ impl AiService {
             .await
             .map_err(|e| format!("Respuesta inesperada de Ollama: {e}"))?;
 
-        Ok(tags
+        let mut models: Vec<AiModel> = tags
             .models
             .into_iter()
             .map(|t| {
@@ -144,10 +144,47 @@ impl AiService {
                     parameter_size: d.as_ref().and_then(|d| d.parameter_size.clone()).filter(|s| !s.is_empty()),
                     quantization: d.as_ref().and_then(|d| d.quantization_level.clone()).filter(|s| !s.is_empty()),
                     family: d.and_then(|d| d.family).filter(|s| !s.is_empty()),
+                    vision: false,
+                    context_length: None,
                     endpoint: endpoint.to_string(),
                 }
             })
-            .collect())
+            .collect();
+
+        // Qué modelos entienden imágenes y cuánto contexto admiten (`/api/show`).
+        let checks = models.iter().map(|m| async move {
+            #[derive(Deserialize)]
+            struct Show {
+                #[serde(default)]
+                capabilities: Vec<String>,
+                #[serde(default)]
+                model_info: serde_json::Map<String, Value>,
+            }
+            let resp = self
+                .http
+                .post(format!("{endpoint}/api/show"))
+                .json(&json!({ "model": m.name }))
+                .timeout(Duration::from_secs(5))
+                .send()
+                .await
+                .ok()?;
+            let show: Show = resp.json().await.ok()?;
+            let context = show
+                .model_info
+                .iter()
+                .find(|(k, _)| k.ends_with(".context_length"))
+                .and_then(|(_, v)| v.as_u64())
+                .map(|n| n.min(u32::MAX as u64) as u32);
+            Some((show.capabilities.iter().any(|c| c == "vision"), context))
+        });
+        let info = futures_util::future::join_all(checks).await;
+        for (m, i) in models.iter_mut().zip(info) {
+            if let Some((vision, context)) = i {
+                m.vision = vision;
+                m.context_length = context;
+            }
+        }
+        Ok(models)
     }
 
     async fn model_runner_models(&self) -> Vec<AiModel> {
@@ -182,6 +219,8 @@ impl AiService {
                 parameter_size: None,
                 quantization: None,
                 family: None,
+                vision: false,
+                context_length: None,
                 endpoint: MODEL_RUNNER_URL.into(),
             })
             .collect()
@@ -327,6 +366,9 @@ impl AiService {
             body["messages"] = json!(msgs);
             body["tools"] = tools::definitions();
         }
+        // Ollama usa 4096 tokens de contexto por defecto y rechaza lo que no cabe
+        // (las herramientas, el historial y las notas lo superan enseguida).
+        body["options"] = json!({ "num_ctx": context_size(&body, model.context_length) });
 
         let resp = self
             .http
@@ -400,6 +442,8 @@ impl AiService {
         messages: Vec<ChatMessage>,
         emit: &(dyn Fn(ChatChunk) + Send + Sync),
     ) -> Result<Option<ChatStats>, String> {
+        // Model Runner usa el formato de OpenAI: las imágenes no se envían.
+        let messages: Vec<ChatMessage> = messages.into_iter().map(|m| ChatMessage { images: None, ..m }).collect();
         #[derive(Deserialize)]
         struct Event {
             #[serde(default)]
@@ -458,6 +502,38 @@ impl AiService {
             tokens_per_second: Some(tokens as f64 / started.elapsed().as_secs_f64().max(0.001)),
         }))
     }
+}
+
+/// Tokens que se piden a Ollama: lo que ocupa la petición (unos 3 caracteres
+/// por token, ~1.000 por imagen) más margen para la respuesta, hasta el máximo
+/// que admite el modelo. Crece en saltos (4k, 8k, 16k…) para que Ollama no
+/// recargue el modelo en cada mensaje, y no reserva de más: cada token de
+/// contexto ocupa memoria de la gráfica.
+fn context_size(body: &Value, max: Option<u32>) -> u32 {
+    let text = body.to_string();
+    let images = body["messages"]
+        .as_array()
+        .map(|ms| ms.iter().filter_map(|m| m["images"].as_array()).map(Vec::len).sum::<usize>())
+        .unwrap_or(0);
+    let image_chars: usize = body["messages"]
+        .as_array()
+        .map(|ms| {
+            ms.iter()
+                .filter_map(|m| m["images"].as_array())
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(str::len)
+                .sum()
+        })
+        .unwrap_or(0);
+    let needed = (text.len() - image_chars) / 3 + images * 1_000 + 2_048;
+    // Sin dato del modelo, 32k: lo que admite casi cualquiera actual.
+    let max = max.unwrap_or(32_768).max(2_048);
+    let mut n: u32 = 4_096;
+    while (n as usize) < needed && n < max {
+        n = n.saturating_mul(2);
+    }
+    n.min(max)
 }
 
 pub(crate) fn is_ollama(c: &ContainerSummary) -> bool {
@@ -531,6 +607,23 @@ mod tests {
     use crate::docker::connection;
 
     /// Contra el Engine real: detecta los modelos de los contenedores Ollama.
+    #[test]
+    fn asks_for_enough_context() {
+        let small = json!({ "messages": [{ "role": "user", "content": "hola" }] });
+        assert_eq!(context_size(&small, Some(262_144)), 4_096);
+        let long = json!({ "messages": [{ "role": "user", "content": "a".repeat(27_000) }] });
+        assert_eq!(context_size(&long, Some(262_144)), 16_384);
+        // La imagen cuenta como ~1.000 tokens, no por lo que ocupa en base64.
+        let img = json!({ "messages": [{ "role": "user", "content": "", "images": ["x".repeat(400_000)] }] });
+        assert_eq!(context_size(&img, Some(262_144)), 4_096);
+        // Crece hasta lo que admite cada modelo, no más.
+        let huge = json!({ "messages": [{ "role": "user", "content": "a".repeat(500_000) }] });
+        assert_eq!(context_size(&huge, Some(262_144)), 262_144);
+        assert_eq!(context_size(&huge, Some(32_768)), 32_768);
+        assert_eq!(context_size(&huge, None), 32_768);
+        assert_eq!(context_size(&small, Some(2_048)), 2_048);
+    }
+
     #[tokio::test]
     #[ignore = "requiere Docker Engine y un contenedor Ollama"]
     async fn discovers_ollama_models() {
@@ -560,7 +653,11 @@ mod tests {
                 sink.lock().unwrap().push(text);
             }
         };
-        let msgs = vec![ChatMessage { role: "user".into(), content: "Cuenta del 1 al 10 separando con comas.".into() }];
+        let msgs = vec![ChatMessage {
+            role: "user".into(),
+            content: "Cuenta del 1 al 10 separando con comas.".into(),
+            images: None,
+        }];
         let stats = ai.stream(model, msgs, false, &emit).await.expect("respuesta");
 
         let parts = deltas.lock().unwrap();

@@ -7,7 +7,9 @@ import { formatBytes } from "@/lib/format";
 import type { AiDiscovery, AiModel } from "@/types";
 
 function meta(m: AiModel): string {
-  return [m.parameterSize, m.quantization, m.size ? formatBytes(m.size) : null].filter(Boolean).join(" · ");
+  return [m.parameterSize, m.quantization, m.size ? formatBytes(m.size) : null, m.vision ? "imágenes" : null, m.contextLength ? `${Math.round(m.contextLength / 1024)}k de contexto` : null]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 function groupLabel(m: AiModel): string {

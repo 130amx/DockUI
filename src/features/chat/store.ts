@@ -3,6 +3,7 @@ import { persist } from "zustand/middleware";
 import { api } from "@/lib/ipc";
 import { nodexContext, registerChatBridge, saveToNodex, type NoteSource } from "./nodex";
 import type { AiModel, ChatMessage, ChatStats } from "@/types";
+import { withFiles, type Attachments, type FileAttachment } from "./attachments";
 
 export interface UiMessage {
   id: string;
@@ -15,6 +16,19 @@ export interface UiMessage {
   sources?: NoteSource[];
   /** Herramientas que pidió el modelo (modo herramientas; no se ejecutan). */
   toolCalls?: ToolCall[];
+  /** Imágenes adjuntas (base64 JPEG). */
+  images?: string[];
+  /** Archivos de texto adjuntos. */
+  files?: FileAttachment[];
+}
+
+/** Lo que el modelo ve de sus respuestas anteriores: el texto y, si pidió
+ *  herramientas, cuáles fueron y que no se ejecutaron (para que no crea que sí). */
+function assistantText(m: UiMessage): string {
+  const text = stripThinking(m.content);
+  if (!m.toolCalls?.length) return text;
+  const calls = m.toolCalls.map((c) => `${c.name}(${JSON.stringify(c.arguments)})`).join(", ");
+  return `${text}\n\n[Herramientas pedidas: ${calls}. No se ejecutaron: es un modo de prueba.]`.trim();
 }
 
 export interface ToolCall {
@@ -48,7 +62,7 @@ interface ChatState {
   select: (id: string) => void;
   remove: (id: string) => void;
   setModel: (model: AiModel) => void;
-  send: (text: string, model: AiModel) => Promise<void>;
+  send: (text: string, model: AiModel, attachments?: Attachments) => Promise<void>;
   stop: (conversationId: string) => void;
 }
 
@@ -119,9 +133,13 @@ export const useChat = create<ChatState>()(
           }
         },
 
-        send: async (text, model) => {
+        send: async (text, model, attachments) => {
           const content = text.trim();
-          if (!content) return;
+          const images = attachments?.images.length ? attachments.images : undefined;
+          const files = attachments?.files.length ? attachments.files : undefined;
+          if (!content && !images && !files) return;
+          const titleText =
+            content || (files ? files.map((f) => f.name).join(", ") : images!.length > 1 ? "Imágenes" : "Imagen");
 
           // Crea la conversación si es la primera pregunta.
           let convId = get().activeId;
@@ -129,7 +147,7 @@ export const useChat = create<ChatState>()(
             convId = uid();
             const conv: Conversation = {
               id: convId,
-              title: content.length > 48 ? `${content.slice(0, 48)}…` : content,
+              title: titleText.length > 48 ? `${titleText.slice(0, 48)}…` : titleText,
               modelId: model.id,
               modelName: model.name,
               messages: [],
@@ -144,14 +162,23 @@ export const useChat = create<ChatState>()(
           if (get().streaming[id]) return;
 
           const history = get().conversations.find((c) => c.id === id)?.messages ?? [];
+          // Solo la última imagen que se adjuntó viaja con la conversación: el
+          // modelo la vuelve a procesar en cada respuesta y es lento.
+          const keepImagesOf = images ? null : ([...history].reverse().find((m) => m.images)?.id ?? null);
           const payload: ChatMessage[] = [
             ...history
-              .filter((m) => m.status !== "error" && m.content.trim())
-              .map((m) => ({ role: m.role, content: m.role === "assistant" ? stripThinking(m.content) : m.content })),
-            { role: "user", content },
+              .filter((m) => m.status !== "error" && (m.content.trim() || m.toolCalls?.length || m.images || m.files))
+              .map(
+                (m): ChatMessage => ({
+                  role: m.role,
+                  content: m.role === "assistant" ? assistantText(m) : withFiles(m.content, m.files),
+                  ...(m.images && m.id === keepImagesOf ? { images: m.images } : {}),
+                }),
+              ),
+            { role: "user", content: withFiles(content, files), ...(images ? { images } : {}) },
           ];
 
-          const userMsg: UiMessage = { id: uid(), role: "user", content };
+          const userMsg: UiMessage = { id: uid(), role: "user", content, images, files };
           const reply: UiMessage = { id: uid(), role: "assistant", content: "", status: "streaming" };
           patchConversation(id, (c) => ({
             ...c,
@@ -164,7 +191,7 @@ export const useChat = create<ChatState>()(
 
           // Antes de preguntar, las notas de NodeX relacionadas (si las hay)
           // van como mensaje de sistema solo para esta respuesta.
-          const ctx = await nodexContext(content, id);
+          const ctx = await nodexContext(content || titleText, id);
           if (ctx) {
             payload.unshift({ role: "system", content: ctx.system });
             patchMessage(id, reply.id, (m) => ({ ...m, sources: ctx.sources }));

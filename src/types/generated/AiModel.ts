@@ -24,4 +24,12 @@ parameterSize: string | null,
 /**
  * p. ej. "Q4_K_M".
  */
-quantization: string | null, family: string | null, };
+quantization: string | null, family: string | null, 
+/**
+ * Entiende imágenes (capacidad «vision» de Ollama).
+ */
+vision: boolean, 
+/**
+ * Contexto máximo que admite el modelo, en tokens.
+ */
+contextLength: number | null, };

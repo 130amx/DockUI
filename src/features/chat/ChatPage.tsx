@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router";
-import { MessageSquarePlus, NotebookText, Trash2, TriangleAlert, Wrench } from "lucide-react";
+import { FileText, MessageSquarePlus, NotebookText, Trash2, TriangleAlert, Wrench } from "lucide-react";
 import { LogoMark, Spinner } from "@/components/ui";
 import { cn } from "@/lib/cn";
-import { formatRelative } from "@/lib/format";
+import { formatBytes, formatRelative } from "@/lib/format";
 import type { AiModel } from "@/types";
 import { Composer } from "./Composer";
 import { MessageContent } from "./MessageContent";
@@ -74,8 +74,33 @@ function Message({ m }: { m: UiMessage }) {
   if (m.role === "user") {
     return (
       <div className="flex justify-end">
-        <div className="selectable max-w-[80%] rounded-2xl rounded-br-md bg-surface-hover px-4 py-2.5 text-sm whitespace-pre-wrap text-fg">
-          {m.content}
+        <div className="flex max-w-[80%] flex-col items-end gap-1.5">
+          {!!(m.images?.length || m.files?.length) && (
+            <div className="flex flex-wrap justify-end gap-1.5">
+              {m.images?.map((b64, i) => (
+                <img
+                  key={i}
+                  src={`data:image/jpeg;base64,${b64}`}
+                  alt={`Imagen adjunta ${i + 1}`}
+                  className="max-h-48 max-w-64 rounded-lg border border-line object-contain"
+                />
+              ))}
+              {m.files?.map((f) => (
+                <span
+                  key={f.name}
+                  title={`${f.name} · ${formatBytes(f.size)}`}
+                  className="flex items-center gap-1.5 rounded-md border border-line bg-subtle px-2 py-1 text-2xs text-fg-muted"
+                >
+                  <FileText size={12} /> {f.name}
+                </span>
+              ))}
+            </div>
+          )}
+          {m.content && (
+            <div className="selectable rounded-2xl rounded-br-md bg-surface-hover px-4 py-2.5 text-sm whitespace-pre-wrap text-fg">
+              {m.content}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -164,6 +189,9 @@ function ToolCalls({ calls }: { calls: NonNullable<UiMessage["toolCalls"]> }) {
           )}
         </div>
       ))}
+      <p className="text-2xs text-fg-faint">
+        Modo de prueba: ninguna herramienta se ha ejecutado de verdad. Si el modelo dice que lo ha hecho, no es así.
+      </p>
     </div>
   );
 }
@@ -241,7 +269,8 @@ export function ChatPage() {
       autoFocus
       streaming={streaming}
       canSend={!!selected}
-      onSend={(text) => selected && void send(text, selected)}
+      onSend={(text, att) => selected && void send(text, selected, att)}
+      allowImages={!!selected?.vision}
       onStop={() => activeId && stop(activeId)}
       picker={picker}
       extra={

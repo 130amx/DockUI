@@ -4,4 +4,8 @@ export type ChatMessage = {
 /**
  * "system" | "user" | "assistant"
  */
-role: string, content: string, };
+role: string, content: string, 
+/**
+ * Imágenes adjuntas, en base64 (solo modelos con visión de Ollama).
+ */
+images?: Array<string>, };

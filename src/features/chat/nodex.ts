@@ -2,7 +2,16 @@ import { nodexInstalled } from "@/features/nodex-app/store";
 import { registerDocklyBridge } from "@nodex/chats/bridge";
 import type { DocklyChat, NoteContext } from "@nodex/types";
 import { useUi } from "@/stores/ui";
-import type { Conversation } from "./store";
+import type { Conversation, UiMessage } from "./store";
+
+/** En NodeX se apunta qué se adjuntó (no el contenido: puede ser grande). */
+function withAttachmentNote(m: UiMessage): string {
+  const parts = [
+    ...(m.images?.length ? [m.images.length === 1 ? "1 imagen" : `${m.images.length} imágenes`] : []),
+    ...(m.files ?? []).map((f) => f.name),
+  ];
+  return parts.length ? `${m.content}\n\n_Adjuntos: ${parts.join(", ")}_`.trim() : m.content;
+}
 
 /** Conversación del Chat → formato que guarda NodeX. */
 export function toDocklyChat(c: Conversation): DocklyChat {
@@ -12,8 +21,8 @@ export function toDocklyChat(c: Conversation): DocklyChat {
     model: c.modelName,
     updatedAt: c.updatedAt,
     messages: c.messages
-      .filter((m) => m.status !== "error" && m.content.trim())
-      .map((m) => ({ role: m.role, content: m.content })),
+      .filter((m) => m.status !== "error" && (m.content.trim() || m.images?.length || m.files?.length))
+      .map((m) => ({ role: m.role, content: withAttachmentNote(m) })),
   };
 }
 

@@ -31,6 +31,10 @@ pub struct AiModel {
     /// p. ej. "Q4_K_M".
     pub quantization: Option<String>,
     pub family: Option<String>,
+    /// Entiende imágenes (capacidad «vision» de Ollama).
+    pub vision: bool,
+    /// Contexto máximo que admite el modelo, en tokens.
+    pub context_length: Option<u32>,
     /// URL base del servicio (solo informativa: el backend resuelve el modelo por `id`).
     #[serde(skip)]
     #[ts(skip)]
@@ -61,6 +65,10 @@ pub struct ChatMessage {
     /// "system" | "user" | "assistant"
     pub role: String,
     pub content: String,
+    /// Imágenes adjuntas, en base64 (solo modelos con visión de Ollama).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub images: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
