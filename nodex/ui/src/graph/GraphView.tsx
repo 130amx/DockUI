@@ -88,7 +88,8 @@ export function GraphView() {
         autoRescale: true,
         // Ventana minimizada o panel a 0 px: no es un error, se redibuja al volver.
         allowInvalidContainer: true,
-        itemSizesReference: "screen",
+        // Tamaños relativos al grafo, no a la pantalla: ver `nodeRadius`.
+        itemSizesReference: "positions",
         autoRescaleContent: "positions",
         labelRenderedSizeThreshold: useGraphSettings.getState().textFade,
         labelDensity: 0.9,
@@ -190,7 +191,7 @@ export function GraphView() {
     sigma.current?.refresh();
   };
 
-  /** Arranca las fuerzas; sin «Animar» se paran solas cuando se asienta. */
+  /** Arranca las fuerzas; sin «Animar siempre» se paran solas al asentarse. */
   const runLayout = (ms = 4000) => {
     const g = graph.current;
     layout.current?.kill();
@@ -203,7 +204,8 @@ export function GraphView() {
         scalingRatio: st.repelForce,
         edgeWeightInfluence: st.linkForce,
         barnesHutOptimize: g.order > 300,
-        slowDown: 1 + Math.log(Math.max(g.order, 1)),
+        // Más frenado: se asienta con suavidad en vez de vibrar.
+        slowDown: 2 + 2 * Math.log(Math.max(g.order, 1)),
         adjustSizes: false,
         // Mantiene cerca del centro las notas sueltas (si no, salen despedidas).
         strongGravityMode: true,
@@ -241,7 +243,7 @@ export function GraphView() {
       const p = old.get(n.id) ?? { x: anchor.x * spread + jitter(), y: anchor.y * spread + jitter() };
       g.addNode(n.id, {
         ...p,
-        size: (3.5 + Math.sqrt(degree.get(n.id) ?? 0) * 2) * s.nodeSize * (n.kind === "tag" ? 0.85 : 1),
+        size: nodeRadius(degree.get(n.id) ?? 0) * s.nodeSize * (n.kind === "tag" ? 0.85 : 1),
         color: colorOf(n),
         label: n.label,
         kind: n.kind,
@@ -272,7 +274,7 @@ export function GraphView() {
     g.forEachNode((id) => {
       const deg = g.degree(id);
       const kind = by.get(id)?.kind;
-      g.setNodeAttribute(id, "size", (3.5 + Math.sqrt(deg) * 2) * s.nodeSize * (kind === "tag" ? 0.85 : 1));
+      g.setNodeAttribute(id, "size", nodeRadius(deg) * s.nodeSize * (kind === "tag" ? 0.85 : 1));
     });
     g.forEachEdge((e) => g.setEdgeAttribute(e, "size", 0.6 * s.linkThickness));
   }, [s.nodeSize, s.linkThickness]);
@@ -281,9 +283,13 @@ export function GraphView() {
     sigma.current?.setSetting("labelRenderedSizeThreshold", s.textFade);
   }, [s.textFade]);
 
-  // Fuerzas: al moverlas se vuelve a animar para ver el efecto.
+  // Fuerzas: al soltar el control se recoloca unos segundos y se para. Se
+  // espera un poco para no reiniciar la simulación en cada paso del deslizador
+  // (eso era lo que lo hacía dar tirones).
   useEffect(() => {
-    if (sigma.current) runLayout(3000);
+    if (!sigma.current) return;
+    const t = window.setTimeout(() => runLayout(3000), 250);
+    return () => window.clearTimeout(t);
   }, [s.centerForce, s.repelForce, s.linkForce, s.animate]);
 
   // Buscador: atenúa lo que no coincide.
@@ -357,6 +363,15 @@ export function GraphView() {
       </div>
     </div>
   );
+}
+
+/**
+ * Radio de un nodo según sus enlaces. Va en unidades del grafo (como en
+ * Obsidian): de lejos los nodos son pequeños y queda aire entre ellos, y al
+ * acercarte crecen.
+ */
+function nodeRadius(degree: number): number {
+  return 1.6 + Math.sqrt(degree) * 0.8;
 }
 
 type Cluster = "claude-ai" | "claude-code" | "dockly";

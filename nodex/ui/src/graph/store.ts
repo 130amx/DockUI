@@ -48,7 +48,8 @@ export const DEFAULT_GROUPS: GraphGroup[] = [
 ];
 
 const DISPLAY = { nodeSize: 1, linkThickness: 1, textFade: 4 };
-const FORCES = { centerForce: 0.6, repelForce: 8, linkForce: 1, animate: true };
+// Valores que dejan el grafo amplio y quieto (antes: 0.6, 8 y animando siempre).
+const FORCES = { centerForce: 0.3, repelForce: 14, linkForce: 1, animate: false };
 
 const PALETTE = ["#5eead4", "#f472b6", "#60a5fa", "#a3e635", "#fb923c", "#c084fc", "#f87171", "#facc15"];
 
@@ -79,7 +80,7 @@ export const useGraphSettings = create<GraphStore>()(
     }),
     {
       name: "nodex-graph",
-      version: 2,
+      version: 3,
       migrate: (old, version) => {
         let s = old as GraphSettings;
         // v0 tenía un umbral de nombres demasiado alto: casi no se veían.
@@ -91,6 +92,8 @@ export const useGraphSettings = create<GraphStore>()(
           );
           s = { ...s, groups, separateSources: true };
         }
+        // v3: grafo más amplio y quieto. Las fuerzas vuelven a los valores nuevos.
+        if (version < 3) s = { ...s, ...FORCES };
         return s as GraphStore;
       },
     },
