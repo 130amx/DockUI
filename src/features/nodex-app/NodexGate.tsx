@@ -22,7 +22,7 @@ export function NodexGate() {
 }
 
 /** Página de descargas del proyecto (los instaladores de cada versión). */
-export const RELEASES_URL = "https://github.com/130amx/Dockly/releases/latest";
+export const RELEASES_URL = "https://github.com/130amx/DockUI/releases/latest";
 
 const openDownload = () => nodexApi.openUrl(RELEASES_URL);
 
