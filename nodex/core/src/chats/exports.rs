@@ -78,14 +78,40 @@ fn candidates(dir: &Path) -> Vec<(PathBuf, String)> {
     out.into_iter().map(|(p, s, _)| (p, s)).collect()
 }
 
-/// ¿Es una exportación de claude.ai? (un ZIP con `conversations.json` y
-/// `users.json`, sin abrir los archivos grandes).
+/// ¿Es una exportación de claude.ai? Sin abrir los archivos grandes:
+/// - formato clásico: un ZIP con `conversations.json` y `users.json`;
+/// - formato por partes (desde diciembre de 2026 claude.ai manda varios ZIP:
+///   `conversations-000.zip`, `light_metadata-000.zip`, `projects-000.zip`…):
+///   cada `conversations-NNN.zip` trae los chats, sin `users.json`.
 fn is_claude_export(path: &Path) -> bool {
     let Ok(f) = std::fs::File::open(path) else { return false };
     let Ok(zip) = zip::ZipArchive::new(f) else { return false };
     let names: Vec<String> = zip.file_names().filter_map(|n| n.ok().map(|n| n.into_owned())).collect();
     let has = |n: &str| names.iter().any(|x| x == n || x.ends_with(&format!("/{n}")));
-    has("conversations.json") && has("users.json")
+    has("conversations.json") && (has("users.json") || is_conversations_part(path))
+}
+
+/// `conversations-000.zip`, también renombrado por el navegador al repetir
+/// la descarga (`conversations-000 (1).zip`).
+pub(crate) fn is_conversations_part(path: &Path) -> bool {
+    part_category(path).as_deref() == Some("conversations")
+}
+
+/// Categoría de una parte de la exportación nueva (`projects-000.zip` →
+/// `projects`), o `None` si el nombre no tiene esa forma.
+pub(crate) fn part_category(path: &Path) -> Option<String> {
+    let stem = path.file_stem()?.to_str()?;
+    // Quita el « (1)» que añade el navegador a las descargas repetidas.
+    let stem = match stem.rsplit_once(" (") {
+        Some((base, n)) if n.strip_suffix(')').is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit())) => base,
+        _ => stem,
+    };
+    let (cat, num) = stem.rsplit_once('-')?;
+    let ok = !cat.is_empty()
+        && cat.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+        && num.len() >= 3
+        && num.bytes().all(|b| b.is_ascii_digit());
+    ok.then(|| cat.to_string())
 }
 
 fn state_file(root: &Path) -> PathBuf {
@@ -136,5 +162,48 @@ mod tests {
 
         // La segunda vez no hay nada nuevo.
         assert!(import_new(vault.path(), downloads.path()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn imports_the_export_split_in_parts() {
+        let vault = tempfile::tempdir().unwrap();
+        let downloads = tempfile::tempdir().unwrap();
+        let chat = |id: &str, title: &str| {
+            format!(
+                r#"[{{"uuid":"{id}","name":"{title}","created_at":"2026-12-01T10:00:00Z","updated_at":"2026-12-01T10:05:00Z",
+                "chat_messages":[{{"sender":"human","text":"Hola","created_at":"2026-12-01T10:00:00Z"}}]}}]"#
+            )
+        };
+        // Así llega ahora la exportación de claude.ai: un ZIP por categoría.
+        zip(&downloads.path().join("conversations-000.zip"), &[("conversations.json", &chat("p1", "Primera parte"))]);
+        zip(&downloads.path().join("conversations-001.zip"), &[("conversations.json", &chat("p2", "Segunda parte"))]);
+        zip(&downloads.path().join("light_metadata-000.zip"), &[("users.json", "[]"), ("login_history.json", "[]")]);
+        zip(&downloads.path().join("projects-000.zip"), &[("projects/x.json", "{}")]);
+        // Un ZIP cualquiera con ese nombre pero sin chats no cuenta.
+        zip(&downloads.path().join("fotos-001.zip"), &[("a.txt", "hola")]);
+
+        let done = import_new(vault.path(), downloads.path()).unwrap();
+        let files: Vec<&str> = done.iter().map(|d| d.file.as_str()).collect();
+        assert_eq!(files.len(), 2, "{files:?}");
+        assert!(files.contains(&"conversations-000.zip") && files.contains(&"conversations-001.zip"));
+        assert_eq!(done.iter().map(|d| d.report.created).sum::<u32>(), 2);
+        assert!(import_new(vault.path(), downloads.path()).unwrap().is_empty());
+
+        // Repetir la descarga desde el navegador («(1)») actualiza sin duplicar.
+        zip(&downloads.path().join("conversations-000 (1).zip"), &[("conversations.json", &chat("p1", "Primera parte"))]);
+        let again = import_new(vault.path(), downloads.path()).unwrap();
+        assert_eq!(again.len(), 1);
+        assert_eq!((again[0].report.created, again[0].report.unchanged), (0, 1));
+    }
+
+    #[test]
+    fn recognises_part_names() {
+        let cat = |n: &str| part_category(Path::new(n));
+        assert_eq!(cat("conversations-000.zip").as_deref(), Some("conversations"));
+        assert_eq!(cat("light_metadata-012.zip").as_deref(), Some("light_metadata"));
+        assert_eq!(cat("conversations-000 (3).zip").as_deref(), Some("conversations"));
+        assert_eq!(cat("data-2026-12-13.zip"), None);
+        assert_eq!(cat("conversations-1.zip"), None);
+        assert_eq!(cat("Conversations-000.zip"), None);
     }
 }

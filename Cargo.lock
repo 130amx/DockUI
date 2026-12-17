@@ -2340,7 +2340,7 @@ dependencies = [
 
 [[package]]
 name = "nodex"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "nodex-core",
  "tauri",
@@ -2351,7 +2351,7 @@ dependencies = [
 
 [[package]]
 name = "nodex-core"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "chrono",
  "notify",
@@ -2368,7 +2368,7 @@ dependencies = [
 
 [[package]]
 name = "nodex-mcp"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "nodex-core",
  "serde_json",

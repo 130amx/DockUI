@@ -124,10 +124,13 @@ export function ChatsView() {
             <p className="pt-1 text-xs font-medium text-fg">Todo tu historial, completo</p>
             <ol className="list-decimal space-y-1 pl-4 text-xs text-fg-muted">
               <li>En claude.ai: Ajustes → Privacidad → Exportar datos.</li>
-              <li>Te llegará un correo con un enlace para descargar un .zip.</li>
               <li>
-                Descárgalo en tu carpeta <b className="text-fg">Descargas</b>: NodeX lo importa solo en un minuto. También puedes
-                importarlo aquí. Uno más nuevo actualiza sin duplicar.
+                Te llegará un correo para descargar la exportación: un .zip o varios (los chats van en{" "}
+                <code>conversations-000.zip</code>).
+              </li>
+              <li>
+                Descárgalos en tu carpeta <b className="text-fg">Descargas</b>: NodeX los importa solos en un minuto. También
+                puedes importar aquí <code>conversations-000.zip</code>. Uno más nuevo actualiza sin duplicar.
               </li>
             </ol>
             {st && st.claudeAi > 0 && (

@@ -46,7 +46,13 @@ fn read_conversations(file: &Path) -> AppResult<String> {
     let name = (0..zip.len())
         .filter_map(|i| zip.by_index(i).ok().and_then(|e| e.name().ok().map(|n| n.to_string())))
         .find(|n| n.ends_with("conversations.json"))
-        .ok_or_else(|| bad("no contiene conversations.json (¿es la exportación de claude.ai?)".into()))?;
+        .ok_or_else(|| match super::exports::part_category(file) {
+            // Exportación por partes: eligió light_metadata-000.zip, projects-000.zip…
+            Some(cat) if cat != "conversations" => bad(format!(
+                "es la parte «{cat}» de la exportación; los chats están en conversations-000.zip"
+            )),
+            _ => bad("no contiene conversations.json (¿es la exportación de claude.ai?)".into()),
+        })?;
     let mut out = String::new();
     zip.by_name(&name).map_err(|e| bad(e.to_string()))?.read_to_string(&mut out).map_err(|e| bad(e.to_string()))?;
     Ok(out)
@@ -146,6 +152,15 @@ mod tests {
         let r = import(&vault, &zip_path).unwrap();
         assert_eq!((r.created, r.updated, r.unchanged), (0, 0, 2));
         assert!(import(&vault, &tmp.path().join("no.zip")).is_err());
+
+        // Exportación por partes: si se elige otra parte, se dice cuál hay que elegir.
+        let meta = tmp.path().join("light_metadata-000.zip");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&meta).unwrap());
+        zip.start_file("users.json", zip::write::SimpleFileOptions::default()).unwrap();
+        zip.write_all(b"[]").unwrap();
+        zip.finish().unwrap();
+        let err = import(&vault, &meta).unwrap_err().to_string();
+        assert!(err.contains("conversations-000.zip"), "{err}");
     }
 }
 
