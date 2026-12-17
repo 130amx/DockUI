@@ -152,6 +152,8 @@ pub fn parse(id: &str, jsonl: &str) -> Option<Conversation> {
         started,
         ended,
         messages,
+        // Los archivos de Claude Code ya están en el PC, en su proyecto.
+        files: Vec::new(),
     })
 }
 

@@ -52,7 +52,8 @@ Todas las acciones destructivas piden confirmación. Dockly no guarda credencial
 - **Chats:** todo lo que hablas con Claude y con Dockly queda como notas, solo:
   - **Claude Code:** se copia cada minuto mientras NodeX o Dockly están abiertos.
   - **Chat de Dockly:** se guarda al terminar cada respuesta.
-  - **App de Claude / claude.ai:** sus chats viven en la nube. Con NodeX conectado, Claude guarda un resumen de cada conversación; y si descargas la exportación oficial (Ajustes → Privacidad → Exportar datos) en tu carpeta Descargas, NodeX la importa sola con el historial completo, también cuando llega en varios ZIP (`conversations-000.zip`, …).
+  - **App de Claude / claude.ai:** sus chats viven en la nube. Con NodeX conectado, Claude guarda un resumen de cada conversación; y si descargas la exportación oficial (Ajustes → Privacidad → Exportar datos) en tu carpeta Descargas, NodeX la importa sola con el historial completo, también cuando llega en varios ZIP (`conversations-000.zip`, …). Trae además tus proyectos, la memoria de Claude, la lista de artefactos y **los archivos que Claude creó en cada chat** (HTML, scripts, apuntes…), guardados junto a su conversación.
+  - **Temas:** cada chat se enlaza con los temas de los que trata (Docker, Linux, Python…), con una nota por tema en `Chats/Temas`. Los temas y sus palabras clave se editan en `.nodex/temas.json`.
 - **Conexión con Claude:** pulsa *Conectar* en NodeX → Chats o en los Ajustes de NodeX. Funciona con Claude Code y con la app de Claude de escritorio (reiníciala después). Entonces:
   - antes de cada pregunta, Claude Code recibe las notas relacionadas;
   - Claude tiene herramientas para buscar, leer y crear notas. Nunca borra ni reescribe las que ya tienes;

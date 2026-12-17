@@ -132,6 +132,10 @@ export function ChatsView() {
                 Descárgalos en tu carpeta <b className="text-fg">Descargas</b>: NodeX los importa solos en un minuto. También
                 puedes importar aquí <code>conversations-000.zip</code>. Uno más nuevo actualiza sin duplicar.
               </li>
+              <li>
+                También se importan tus proyectos, la memoria de Claude, los artefactos y los archivos que Claude creó en cada
+                chat. Cada chat se enlaza con sus temas en <code>Chats/Temas</code>.
+              </li>
             </ol>
             {st && st.claudeAi > 0 && (
               <p className="text-xs text-fg-muted">

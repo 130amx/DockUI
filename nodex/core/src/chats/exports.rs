@@ -1,9 +1,10 @@
 //! Importación automática de la exportación de claude.ai.
 //!
 //! Cuando pides tus datos en claude.ai (Ajustes → Privacidad → Exportar
-//! datos), descargas un ZIP con `conversations.json`. NodeX lo busca en la
-//! carpeta Descargas y lo importa solo, una vez por archivo. Lo ya importado
-//! se apunta en `.nodex/claude-exports.json`.
+//! datos), descargas un ZIP con `conversations.json` (o varios: uno por
+//! categoría). NodeX los busca en la carpeta Descargas y los importa solos,
+//! una vez por archivo. Lo ya importado se apunta en `.nodex/claude-exports.json`
+//! (junto con la versión del formato de las notas: si cambia, se reimporta).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -69,7 +70,13 @@ fn candidates(dir: &Path) -> Vec<(PathBuf, String)> {
             if !meta.is_file() || meta.len() > MAX_SIZE || now.duration_since(modified).unwrap_or_default() > MAX_AGE {
                 return None;
             }
-            let stamp = format!("{}|{}|{}", e.file_name().to_string_lossy(), meta.len(), crate::fs::millis(Ok(modified)));
+            let stamp = format!(
+                "{}|{}|{}|{}",
+                super::FORMAT,
+                e.file_name().to_string_lossy(),
+                meta.len(),
+                crate::fs::millis(Ok(modified))
+            );
             Some((path, stamp, modified))
         })
         .collect();
@@ -82,19 +89,20 @@ fn candidates(dir: &Path) -> Vec<(PathBuf, String)> {
 /// - formato clásico: un ZIP con `conversations.json` y `users.json`;
 /// - formato por partes (desde diciembre de 2026 claude.ai manda varios ZIP:
 ///   `conversations-000.zip`, `light_metadata-000.zip`, `projects-000.zip`…):
-///   cada `conversations-NNN.zip` trae los chats, sin `users.json`.
+///   cada `conversations-NNN.zip` trae los chats, sin `users.json`; y
+///   `projects-`, `memories-` y `frames-NNN.zip`, los proyectos, la memoria y
+///   los artefactos.
 fn is_claude_export(path: &Path) -> bool {
     let Ok(f) = std::fs::File::open(path) else { return false };
     let Ok(zip) = zip::ZipArchive::new(f) else { return false };
     let names: Vec<String> = zip.file_names().filter_map(|n| n.ok().map(|n| n.into_owned())).collect();
     let has = |n: &str| names.iter().any(|x| x == n || x.ends_with(&format!("/{n}")));
-    has("conversations.json") && (has("users.json") || is_conversations_part(path))
-}
-
-/// `conversations-000.zip`, también renombrado por el navegador al repetir
-/// la descarga (`conversations-000 (1).zip`).
-pub(crate) fn is_conversations_part(path: &Path) -> bool {
-    part_category(path).as_deref() == Some("conversations")
+    let part = part_category(path);
+    match part.as_deref() {
+        Some("conversations") => has("conversations.json"),
+        Some("projects" | "memories" | "frames") => super::claude_extras::present(&names),
+        _ => has("conversations.json") && has("users.json"),
+    }
 }
 
 /// Categoría de una parte de la exportación nueva (`projects-000.zip` →
@@ -178,15 +186,25 @@ mod tests {
         zip(&downloads.path().join("conversations-000.zip"), &[("conversations.json", &chat("p1", "Primera parte"))]);
         zip(&downloads.path().join("conversations-001.zip"), &[("conversations.json", &chat("p2", "Segunda parte"))]);
         zip(&downloads.path().join("light_metadata-000.zip"), &[("users.json", "[]"), ("login_history.json", "[]")]);
-        zip(&downloads.path().join("projects-000.zip"), &[("projects/x.json", "{}")]);
-        // Un ZIP cualquiera con ese nombre pero sin chats no cuenta.
+        zip(
+            &downloads.path().join("projects-000.zip"),
+            &[("projects/x.json", r#"{"uuid":"x","name":"Mi proyecto","prompt_template":"Sé breve","docs":[]}"#)],
+        );
+        zip(&downloads.path().join("memories-000.zip"), &[("memories/u.json", r#"{"memory_files":[{"path":"/a.md","content":"Me llamo Alex"}]}"#)]);
+        // Un ZIP cualquiera con ese nombre pero sin datos de claude.ai no cuenta.
         zip(&downloads.path().join("fotos-001.zip"), &[("a.txt", "hola")]);
+        zip(&downloads.path().join("projects-001.zip"), &[("a.txt", "hola")]);
 
         let done = import_new(vault.path(), downloads.path()).unwrap();
-        let files: Vec<&str> = done.iter().map(|d| d.file.as_str()).collect();
-        assert_eq!(files.len(), 2, "{files:?}");
-        assert!(files.contains(&"conversations-000.zip") && files.contains(&"conversations-001.zip"));
-        assert_eq!(done.iter().map(|d| d.report.created).sum::<u32>(), 2);
+        let mut files: Vec<&str> = done.iter().map(|d| d.file.as_str()).collect();
+        files.sort();
+        assert_eq!(files, ["conversations-000.zip", "conversations-001.zip", "memories-000.zip", "projects-000.zip"]);
+        // 2 chats + la nota del proyecto + la memoria (archivo e índice).
+        assert_eq!(done.iter().map(|d| d.report.created).sum::<u32>(), 5);
+        let ai = vault.path().join("Chats/Claude/claude.ai");
+        assert!(ai.join("Proyectos/Mi proyecto.md").is_file() && ai.join("Memoria/a.md").is_file());
+        let hub = std::fs::read_to_string(vault.path().join("Chats/Claude/claude.ai.md")).unwrap();
+        assert!(hub.contains("Proyectos/Mi proyecto|Mi proyecto]]") && hub.contains("Memoria|Memoria de Claude]]"), "{hub}");
         assert!(import_new(vault.path(), downloads.path()).unwrap().is_empty());
 
         // Repetir la descarga desde el navegador («(1)») actualiza sin duplicar.

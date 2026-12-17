@@ -62,6 +62,7 @@ pub fn save(root: &Path, chats: &[DocklyChat]) -> AppResult<SyncReport> {
             started: chat.updated_at,
             ended: chat.updated_at,
             messages,
+            files: Vec::new(),
         };
         w.write(&c, &stamp)?;
     }

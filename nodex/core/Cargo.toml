@@ -1,6 +1,6 @@
 [package]
 name = "nodex-core"
-version = "0.3.1"
+version = "0.4.0"
 description = "Núcleo de NodeX: vault Markdown, índice de búsqueda, chats, grafo y conexión con Claude. Lo usan NodeX, Dockly y nodex-mcp."
 edition = "2021"
 publish = false

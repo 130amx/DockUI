@@ -9,7 +9,9 @@
 //! └─ Claude/
 //!    ├─ Claude Code.md             índice → un índice por proyecto
 //!    ├─ Claude Code/<Proyecto>.md, Claude Code/<Proyecto>/<fecha> <título>.md
-//!    └─ claude.ai.md, claude.ai/<fecha> <título>.md
+//!    ├─ claude.ai.md, claude.ai/<fecha> <título>.md
+//!    └─ claude.ai/Proyectos, Memoria, Artefactos.md, Archivos/<chat>/…
+//! Temas.md, Temas/<tema>.md        chats agrupados por tema (ver `topics`)
 //! ```
 //!
 //! Las notas de chats son **generadas**: se reescriben cuando la conversación
@@ -18,8 +20,10 @@
 
 pub mod claude_ai;
 pub mod claude_code;
+pub mod claude_extras;
 pub mod dockly;
 pub mod exports;
+pub mod topics;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -33,10 +37,13 @@ use crate::fs::write_atomic;
 use crate::paths::META_DIR;
 
 pub const CHATS_DIR: &str = "Chats";
+/// Índice de temas (ver `topics`).
+const TOPICS_INDEX: &str = "Chats/Temas";
 
 /// Versión del formato de las notas. Al cambiarla, las notas ya importadas se
 /// regeneran en la siguiente sincronización aunque el original no cambie.
-const FORMAT: &str = "f3";
+/// f4: temas y archivos creados en cada chat.
+pub(crate) const FORMAT: &str = "f4";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Source {
@@ -98,6 +105,8 @@ pub struct Conversation {
     pub started: i64,
     pub ended: i64,
     pub messages: Vec<Msg>,
+    /// Archivos que el asistente creó en la conversación: (nombre, contenido).
+    pub files: Vec<(String, String)>,
 }
 
 /// Resultado de una sincronización o importación.
@@ -197,6 +206,8 @@ struct Entry {
     #[serde(default)]
     project: Option<String>,
     started: i64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    topics: Vec<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -205,6 +216,9 @@ struct State {
     entries: BTreeMap<String, Entry>,
     #[serde(default)]
     synced: BTreeMap<String, i64>,
+    /// Notas de tema generadas (para quitar las que se queden sin chats).
+    #[serde(default)]
+    topic_hubs: Vec<String>,
 }
 
 fn state_file(root: &Path) -> PathBuf {
@@ -235,6 +249,7 @@ pub struct Writer {
     state: State,
     pub report: SyncReport,
     touched: Vec<Source>,
+    topics: topics::Detector,
     /// NodeX, Dockly y nodex-mcp pueden escribir chats a la vez: el estado se
     /// lee y se guarda con el candado puesto.
     _lock: Option<SyncLock>,
@@ -248,6 +263,7 @@ impl Writer {
             state: load_state(root),
             report: SyncReport::default(),
             touched: Vec::new(),
+            topics: topics::Detector::load(root),
             _lock: lock,
         }
     }
@@ -275,6 +291,13 @@ impl Writer {
         self.report.unchanged += 1;
     }
 
+    /// Marca una fuente para regenerar sus índices al terminar.
+    pub fn touch(&mut self, s: Source) {
+        if !self.touched.contains(&s) {
+            self.touched.push(s);
+        }
+    }
+
     pub fn write(&mut self, c: &Conversation, stamp: &str) -> AppResult<()> {
         if c.messages.is_empty() {
             return Ok(());
@@ -291,7 +314,11 @@ impl Writer {
             Some(p) if p.rsplit_once('/').map(|(d, _)| d) == Some(dir.as_str()) => p,
             _ => self.free_path(&dir, &file_stem(c)),
         };
-        let body = render(c, &self.hub_link(c));
+        let user: Vec<&str> = c.messages.iter().filter(|m| m.user).map(|m| m.text.as_str()).collect();
+        let asst: Vec<&str> = c.messages.iter().filter(|m| !m.user).map(|m| m.text.as_str()).collect();
+        let topics = self.topics.detect(&c.title, &user, &asst);
+        let files = self.write_files(c, &path)?;
+        let body = render_with(c, &self.hub_link(c), &topics, &files);
         write_atomic(&self.root.join(&path), body.as_bytes())
             .map_err(|e| AppError::Internal(format!("No se pudo guardar «{path}»: {e}")))?;
         if let Some(old) = previous.as_ref().filter(|e| e.path != path) {
@@ -305,12 +332,40 @@ impl Writer {
         }
         self.state.entries.insert(
             key,
-            Entry { path, stamp: format!("{FORMAT}:{stamp}"), title: c.title.clone(), project: c.project.clone(), started: c.started },
+            Entry {
+                path,
+                stamp: format!("{FORMAT}:{stamp}"),
+                title: c.title.clone(),
+                project: c.project.clone(),
+                started: c.started,
+                topics,
+            },
         );
         if !self.touched.contains(&c.source) {
             self.touched.push(c.source);
         }
         Ok(())
+    }
+
+    /// Guarda los archivos creados en el chat en `<fuente>/Archivos/<nota>/`.
+    /// Devuelve (ruta para enlazar, nombre).
+    fn write_files(&self, c: &Conversation, note: &str) -> AppResult<Vec<(String, String)>> {
+        if c.files.is_empty() {
+            return Ok(Vec::new());
+        }
+        let stem = note.rsplit('/').next().unwrap_or(note).trim_end_matches(".md");
+        let dir = format!("{}/{}/{stem}", c.source.dir(), claude_extras::FILES);
+        let mut out = Vec::new();
+        for (name, content) in &c.files {
+            let rel = format!("{dir}/{name}");
+            let abs = self.root.join(&rel);
+            if !std::fs::read_to_string(&abs).is_ok_and(|old| &old == content) {
+                write_atomic(&abs, content.as_bytes())
+                    .map_err(|e| AppError::Internal(format!("No se pudo guardar «{rel}»: {e}")))?;
+            }
+            out.push((rel, name.clone()));
+        }
+        Ok(out)
     }
 
     fn free_path(&self, dir: &str, stem: &str) -> String {
@@ -350,6 +405,7 @@ impl Writer {
             self.write_hubs(s)?;
         }
         if !self.touched.is_empty() {
+            self.write_topic_hubs()?;
             self.write_root_hub()?;
         }
         let data = serde_json::to_vec_pretty(&self.state).map_err(|e| AppError::Internal(e.to_string()))?;
@@ -401,6 +457,9 @@ impl Writer {
             }
             md.push('\n');
         }
+        if s == Source::ClaudeAi {
+            md.push_str(&self.claude_ai_extras());
+        }
         if !loose.is_empty() {
             md.push_str("## Conversaciones\n\n");
             for e in loose {
@@ -408,6 +467,81 @@ impl Writer {
             }
         }
         self.write_note(&format!("{}.md", s.dir()), &md)
+    }
+
+    /// Enlaces a proyectos, memoria y artefactos de claude.ai, si se importaron.
+    fn claude_ai_extras(&self) -> String {
+        let d = Source::ClaudeAi.dir();
+        let mut links = Vec::new();
+        let projects = self.root.join(d).join(claude_extras::PROJECTS);
+        let mut names: Vec<String> = std::fs::read_dir(&projects)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| e.file_name().to_str().and_then(|n| n.strip_suffix(".md")).map(str::to_string))
+            .collect();
+        names.sort();
+        for n in names {
+            links.push(format!("- Proyecto: [[{d}/{}/{n}|{n}]]\n", claude_extras::PROJECTS));
+        }
+        for (note, label) in [(claude_extras::MEMORY, "Memoria de Claude"), (claude_extras::ARTIFACTS, "Artefactos")] {
+            if self.root.join(format!("{d}/{note}.md")).is_file() {
+                links.push(format!("- [[{d}/{note}|{label}]]\n"));
+            }
+        }
+        if links.is_empty() {
+            return String::new();
+        }
+        format!("## Proyectos, memoria y artefactos\n\n{}\n", links.concat())
+    }
+
+    /// Una nota por tema con sus chats (de todas las fuentes), y el índice.
+    fn write_topic_hubs(&mut self) -> AppResult<()> {
+        let mut by_topic: BTreeMap<String, Vec<&Entry>> = BTreeMap::new();
+        for (k, e) in &self.state.entries {
+            if !self.root.join(&e.path).is_file() || k.is_empty() {
+                continue;
+            }
+            for t in &e.topics {
+                by_topic.entry(t.clone()).or_default().push(e);
+            }
+        }
+        let mut written = Vec::new();
+        let mut index = String::from(
+            "---\ntipo: \"índice\"\ntags: [chats, temas]\n---\n\n# Temas\n\n> De qué hablan tus chats. Índice generado por NodeX: se actualiza solo al sincronizar.\n> Los temas y sus palabras clave están en `.nodex/temas.json`: puedes editarlos.\n\n",
+        );
+        let mut counts: Vec<(usize, &String)> = by_topic.iter().map(|(t, v)| (v.len(), t)).collect();
+        counts.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(b.1)));
+        for (n, t) in &counts {
+            index.push_str(&format!(
+                "- [[{}|{t}]] · {n} {}\n",
+                topics::hub_path(t),
+                if *n == 1 { "conversación" } else { "conversaciones" }
+            ));
+        }
+        for (t, list) in &mut by_topic {
+            list.sort_by_key(|e| std::cmp::Reverse(e.started));
+            let mut md = format!(
+                "---\ntipo: \"tema\"\ntags: [chats, tema]\n---\n\n# {t}\n\n> Conversaciones que tratan de **{t}**. Nota generada por NodeX: se actualiza sola al sincronizar.\n\nTodos los temas: [[{TOPICS_INDEX}|Temas]]\n\n",
+            );
+            for e in list.iter() {
+                md.push_str(&entry_line(e));
+            }
+            let rel = format!("{}.md", topics::hub_path(t));
+            self.write_note(&rel, &md)?;
+            written.push(rel);
+        }
+        // Temas que se han quedado sin chats: su nota generada sobra.
+        for old in &self.state.topic_hubs {
+            if !written.contains(old) {
+                let _ = std::fs::remove_file(self.root.join(old));
+            }
+        }
+        if !written.is_empty() || !self.state.topic_hubs.is_empty() {
+            self.write_note(&format!("{TOPICS_INDEX}.md"), &index)?;
+        }
+        self.state.topic_hubs = written;
+        Ok(())
     }
 
     fn write_root_hub(&self) -> AppResult<()> {
@@ -424,6 +558,9 @@ impl Writer {
                     if n == 1 { "conversación" } else { "conversaciones" }
                 ));
             }
+        }
+        if !self.state.topic_hubs.is_empty() {
+            md.push_str(&format!("\nPor tema: [[{TOPICS_INDEX}|Temas]]\n"));
         }
         self.write_note(&format!("{CHATS_DIR}/Chats.md"), &md)
     }
@@ -459,6 +596,12 @@ pub fn file_stem(c: &Conversation) -> String {
 }
 
 pub fn render(c: &Conversation, hub: &str) -> String {
+    render_with(c, hub, &[], &[])
+}
+
+/// Nota de la conversación, con sus temas y los archivos que se crearon en
+/// ella (ruta para enlazar, nombre).
+pub fn render_with(c: &Conversation, hub: &str, topics: &[String], files: &[(String, String)]) -> String {
     let mut md = String::from("---\n");
     let q = |s: &str| serde_json::to_string(s).unwrap_or_default();
     md.push_str(&format!("fuente: {}\n", c.source.key()));
@@ -479,12 +622,25 @@ pub fn render(c: &Conversation, hub: &str) -> String {
         md.push_str(&format!("fin: {}\n", d.format("%Y-%m-%d %H:%M")));
     }
     md.push_str(&format!("mensajes: {}\n", c.messages.len()));
+    if !topics.is_empty() {
+        md.push_str(&format!("temas: [{}]\n", topics.iter().map(|t| q(t)).collect::<Vec<_>>().join(", ")));
+    }
+    if !files.is_empty() {
+        md.push_str(&format!("archivos: {}\n", files.len()));
+    }
     md.push_str(&format!("tags: [chat, {}]\n---\n\n", c.source.key()));
     md.push_str(&format!("# {}\n\n", c.title));
     md.push_str(&format!(
         "> Conversación de {} importada por NodeX · {hub}\n> Se actualiza al sincronizar: si quieres editar algo, cópialo a otra nota.\n\n",
         c.source.label()
     ));
+    if !topics.is_empty() {
+        md.push_str(&format!("**Temas:** {}\n\n", topics::links(topics)));
+    }
+    if !files.is_empty() {
+        let list: Vec<String> = files.iter().map(|(p, n)| format!("[[{p}|{}]]", n.replace(['[', ']', '|'], ""))).collect();
+        md.push_str(&format!("**Archivos creados:** {}\n\n", list.join(" · ")));
+    }
 
     let mut last_day = None;
     for m in &c.messages {
@@ -579,6 +735,7 @@ mod tests {
                 Msg { user: true, at: Some(1_796_000_000_000), text: "Hola".into() },
                 Msg { user: false, at: Some(1_796_000_050_000), text: "¿Qué tal?".into() },
             ],
+            files: Vec::new(),
         }
     }
 
@@ -622,6 +779,40 @@ mod tests {
 
         let st = status(root);
         assert_eq!(st.claude_code, 2);
+    }
+
+    #[test]
+    fn notes_get_topics_files_and_topic_hubs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let mut c = conv("t", None, "Montar Docker en Ubuntu");
+        c.source = Source::ClaudeAi;
+        c.files = vec![("web.html".into(), "<h1>Hola</h1>".into())];
+        let mut w = Writer::new(root);
+        w.write(&c, "1").unwrap();
+        w.finish(None).unwrap();
+
+        let dir = root.join("Chats/Claude/claude.ai");
+        let note_name = std::fs::read_dir(&dir).unwrap().flatten().find(|e| e.path().is_file()).unwrap().file_name();
+        let stem = note_name.to_string_lossy().trim_end_matches(".md").to_string();
+        let note = std::fs::read_to_string(dir.join(&note_name)).unwrap();
+        assert!(note.contains("temas: [\"Docker\", \"Linux\"]"), "{note}");
+        assert!(note.contains("**Temas:** [[Chats/Temas/Docker|Docker]] · [[Chats/Temas/Linux|Linux]]"), "{note}");
+        assert!(note.contains(&format!("[[Chats/Claude/claude.ai/Archivos/{stem}/web.html|web.html]]")), "{note}");
+        assert_eq!(std::fs::read_to_string(dir.join(format!("Archivos/{stem}/web.html"))).unwrap(), "<h1>Hola</h1>");
+        let hub = std::fs::read_to_string(root.join("Chats/Temas/Docker.md")).unwrap();
+        assert!(hub.contains("Montar Docker en Ubuntu"), "{hub}");
+        assert!(std::fs::read_to_string(root.join("Chats/Temas.md")).unwrap().contains("[[Chats/Temas/Docker|Docker]] · 1 conversación"));
+        assert!(std::fs::read_to_string(root.join("Chats/Chats.md")).unwrap().contains("[[Chats/Temas|Temas]]"));
+
+        // Si el chat deja de tratar un tema, su nota de tema (generada) se va.
+        let mut w = Writer::new(root);
+        let mut c2 = c.clone();
+        c2.title = "Montar Docker".into();
+        w.write(&c2, "2").unwrap();
+        w.finish(None).unwrap();
+        assert!(root.join("Chats/Temas/Docker.md").is_file());
+        assert!(!root.join("Chats/Temas/Linux.md").exists());
     }
 
     #[test]

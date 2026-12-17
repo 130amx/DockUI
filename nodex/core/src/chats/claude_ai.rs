@@ -12,50 +12,66 @@ use serde_json::Value;
 use super::{parse_time, title_from, Conversation, Msg, Source, SyncReport, Writer};
 use crate::error::{AppError, AppResult};
 
-/// Importa un ZIP de exportación o un `conversations.json` suelto.
+/// Importa un ZIP de exportación o un `conversations.json` suelto. Del ZIP
+/// se importan también los proyectos, la memoria y los artefactos (ver
+/// `claude_extras`); con la exportación por partes, cada parte por separado.
 pub fn import(root: &Path, file: &Path) -> AppResult<SyncReport> {
-    let json = read_conversations(file)?;
-    let list: Vec<Value> = serde_json::from_str(&json)
-        .map_err(|_| AppError::InvalidInput("El archivo no tiene el formato de la exportación de claude.ai".into()))?;
+    let (json, mut zip) = read_export(file)?;
     let mut w = Writer::new(root);
-    for v in &list {
-        let Some(id) = v.get("uuid").and_then(Value::as_str) else {
-            w.report.failed += 1;
-            continue;
-        };
-        let stamp = v.get("updated_at").and_then(Value::as_str).unwrap_or("").to_string();
-        if !stamp.is_empty() && w.is_current(Source::ClaudeAi, id, &stamp) {
-            w.skip();
-            continue;
+    if let Some(json) = json {
+        let list: Vec<Value> = serde_json::from_str(&json)
+            .map_err(|_| AppError::InvalidInput("El archivo no tiene el formato de la exportación de claude.ai".into()))?;
+        for v in &list {
+            let Some(id) = v.get("uuid").and_then(Value::as_str) else {
+                w.report.failed += 1;
+                continue;
+            };
+            let stamp = v.get("updated_at").and_then(Value::as_str).unwrap_or("").to_string();
+            if !stamp.is_empty() && w.is_current(Source::ClaudeAi, id, &stamp) {
+                w.skip();
+                continue;
+            }
+            match parse(v) {
+                Some(c) => w.write(&c, &stamp)?,
+                None => w.report.failed += 1,
+            }
         }
-        match parse(v) {
-            Some(c) => w.write(&c, &stamp)?,
-            None => w.report.failed += 1,
-        }
+    }
+    if let Some(zip) = zip.as_mut() {
+        super::claude_extras::import(root, zip, &mut w.report)?;
+        w.touch(Source::ClaudeAi);
     }
     w.finish(Some(Source::ClaudeAi))
 }
 
-fn read_conversations(file: &Path) -> AppResult<String> {
+type Zip = zip::ZipArchive<std::fs::File>;
+
+/// `conversations.json` (si lo hay) y, si es un ZIP con proyectos, memoria o
+/// artefactos, el ZIP abierto para importarlos.
+fn read_export(file: &Path) -> AppResult<(Option<String>, Option<Zip>)> {
     let bad = |e: String| AppError::InvalidInput(format!("No se pudo leer «{}»: {e}", file.display()));
     if file.extension().is_some_and(|e| e.eq_ignore_ascii_case("json")) {
-        return std::fs::read_to_string(file).map_err(|e| bad(e.to_string()));
+        return std::fs::read_to_string(file).map(|s| (Some(s), None)).map_err(|e| bad(e.to_string()));
     }
     let f = std::fs::File::open(file).map_err(|e| bad(e.to_string()))?;
     let mut zip = zip::ZipArchive::new(f).map_err(|_| bad("no es un ZIP válido".into()))?;
-    let name = (0..zip.len())
-        .filter_map(|i| zip.by_index(i).ok().and_then(|e| e.name().ok().map(|n| n.to_string())))
-        .find(|n| n.ends_with("conversations.json"))
-        .ok_or_else(|| match super::exports::part_category(file) {
-            // Exportación por partes: eligió light_metadata-000.zip, projects-000.zip…
-            Some(cat) if cat != "conversations" => bad(format!(
-                "es la parte «{cat}» de la exportación; los chats están en conversations-000.zip"
-            )),
+    let names: Vec<String> = zip.file_names().filter_map(|n| n.ok().map(|n| n.into_owned())).collect();
+    let extras = super::claude_extras::present(&names);
+    let Some(name) = names.iter().find(|n| n.ends_with("conversations.json")).cloned() else {
+        if extras {
+            return Ok((None, Some(zip)));
+        }
+        return Err(match super::exports::part_category(file) {
+            // Exportación por partes: eligió light_metadata-000.zip, feedback-000.zip…
+            Some(cat) if cat != "conversations" => {
+                bad(format!("es la parte «{cat}» de la exportación; los chats están en conversations-000.zip"))
+            }
             _ => bad("no contiene conversations.json (¿es la exportación de claude.ai?)".into()),
-        })?;
+        });
+    };
     let mut out = String::new();
     zip.by_name(&name).map_err(|e| bad(e.to_string()))?.read_to_string(&mut out).map_err(|e| bad(e.to_string()))?;
-    Ok(out)
+    Ok((Some(out), extras.then_some(zip)))
 }
 
 fn parse(v: &Value) -> Option<Conversation> {
@@ -78,6 +94,7 @@ fn parse(v: &Value) -> Option<Conversation> {
             messages.push(Msg { user, at, text });
         }
     }
+    let files = super::claude_extras::chat_files(v.get("chat_messages")?.as_array()?);
     let first_user = messages.iter().find(|m| m.user).map(|m| m.text.clone()).unwrap_or_default();
     let title = s("name").map(str::trim).filter(|n| !n.is_empty()).map(str::to_string).unwrap_or_else(|| title_from(&first_user));
     let started = s("created_at").and_then(parse_time).or_else(|| messages.first().and_then(|m| m.at)).unwrap_or(0);
@@ -92,6 +109,7 @@ fn parse(v: &Value) -> Option<Conversation> {
         started,
         ended,
         messages,
+        files,
     })
 }
 
@@ -228,6 +246,7 @@ pub fn save_summary(root: &Path, s: &ChatSummary) -> AppResult<(String, String)>
         started,
         ended: now,
         messages,
+        files: Vec::new(),
     };
     w.write(&c, &now.to_string())?;
     let path = w.path_of(Source::ClaudeAi, &id).unwrap_or_default();

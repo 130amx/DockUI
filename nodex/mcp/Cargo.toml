@@ -1,6 +1,6 @@
 [package]
 name = "nodex-mcp"
-version = "0.3.1"
+version = "0.4.0"
 description = "Conecta NodeX con Claude Code: servidor MCP (buscar, leer y escribir notas) y hook que consulta el vault antes de cada pregunta."
 edition = "2021"
 publish = false
