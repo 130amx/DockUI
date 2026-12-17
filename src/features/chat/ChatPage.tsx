@@ -11,6 +11,7 @@ import { ModelPicker } from "./ModelPicker";
 import { GpuFit } from "@/features/gpu/GpuFit";
 import { useChat, type UiMessage } from "./store";
 import { useAiModels } from "./useAiModels";
+import { LocalAiCard } from "@/features/local-ai/LocalAiCard";
 
 function ConversationList() {
   const conversations = useChat((s) => s.conversations);
@@ -319,6 +320,12 @@ export function ChatPage() {
               </div>
               {composer}
               {models.error && <p className="mt-3 text-center text-xs text-danger">{models.error.message}</p>}
+              {/* Sin modelos: qué herramienta y qué modelo te convienen, con el paso siguiente. */}
+              {!models.isPending && available.length === 0 && (
+                <div className="mt-6 text-left">
+                  <LocalAiCard />
+                </div>
+              )}
             </div>
           </div>
         ) : (

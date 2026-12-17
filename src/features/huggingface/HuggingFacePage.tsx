@@ -21,6 +21,7 @@ import { useEngineStatus } from "@/features/connection/useEngineStatus";
 import { useAiModels } from "@/features/chat/useAiModels";
 import type { AiModel, HfQuant, OllamaDownloads } from "@/types";
 import { percentOf, statusLabel, useDownloads, type Download } from "./downloads";
+import { createOllamaContainer } from "@/features/local-ai/ollama";
 
 function useDebounced<T>(value: T, ms: number) {
   const [v, setV] = useState(value);
@@ -523,27 +524,7 @@ function NoOllama({ issue }: { issue: string | null }) {
   const create = async () => {
     setBusy(true);
     try {
-      await api.containers.create(
-        {
-          image: "ollama/ollama",
-          name: "ollama",
-          ports: [{ hostPort: 11434, containerPort: 11434, protocol: "tcp" }],
-          env: [],
-          volumes: [{ source: "ollama", target: "/root/.ollama", readOnly: false }],
-          restartPolicy: "unless-stopped",
-          command: null,
-          start: true,
-          gpu: withGpu,
-        },
-        (p) =>
-          setProgress(
-            p.stage === "pulling"
-              ? `Descargando Ollama${p.percent != null ? ` · ${Math.round(p.percent)}%` : "…"}`
-              : p.stage === "creating"
-                ? "Creando contenedor…"
-                : "Iniciando…",
-          ),
-      );
+      await createOllamaContainer(withGpu, setProgress);
       toast.success("Ollama está listo", withGpu ? `Usa tu gráfica (${gpuStatus?.gpus[0]?.name}).` : undefined);
       void qc.invalidateQueries({ queryKey: qk.docker });
     } catch (e) {

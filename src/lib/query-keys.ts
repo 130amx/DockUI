@@ -10,6 +10,8 @@ export const qk = {
   docker: ["docker"] as const,
   dashboard: ["docker", "dashboard"] as const,
   gpu: ["docker", "gpu"] as const,
+  // Fuera de "docker": no se recalcula con cada evento del Engine (lanza PowerShell).
+  localAi: ["local-ai"] as const,
   aiModels: ["docker", "ai-models"] as const,
   containers: ["docker", "containers"] as const,
   container: (id: string) => ["docker", "containers", id] as const,

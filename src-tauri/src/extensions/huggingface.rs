@@ -399,9 +399,24 @@ fn valid_repo_id(id: &str) -> bool {
 
 /// `hf.co/autor/nombre:CUANT`
 fn valid_ollama_ref(r: &str) -> bool {
-    let Some(rest) = r.strip_prefix("hf.co/") else { return false };
+    let Some(rest) = r.strip_prefix("hf.co/") else { return valid_library_ref(r) };
     let (repo, tag) = rest.rsplit_once(':').unwrap_or((rest, "latest"));
     valid_repo_id(repo) && !tag.is_empty() && tag.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+}
+
+/// Modelo de la librería oficial de Ollama: `qwen3.5:9b`, `usuario/modelo:tag`.
+fn valid_library_ref(r: &str) -> bool {
+    let (name, tag) = r.rsplit_once(':').unwrap_or((r, "latest"));
+    let part = |s: &str| {
+        !s.is_empty()
+            && s.chars().next().is_some_and(|c| c.is_ascii_alphanumeric())
+            && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-'))
+    };
+    let parts: Vec<&str> = name.split('/').collect();
+    parts.len() <= 2
+        && parts.iter().all(|p| part(p))
+        && !tag.is_empty()
+        && tag.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
 }
 
 /// Extrae la cuantización del nombre de archivo: `Qwen2.5-7B-Instruct-Q4_K_M.gguf` → `Q4_K_M`.
@@ -470,7 +485,14 @@ mod tests {
         assert!(!valid_repo_id("a/b/c"));
         assert!(!valid_repo_id("a/../b"));
         assert!(valid_ollama_ref("hf.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M"));
-        assert!(!valid_ollama_ref("llama3.2"));
+        // Modelos de la librería de Ollama.
+        assert!(valid_ollama_ref("llama3.2"));
+        assert!(valid_ollama_ref("qwen3.5:9b"));
+        assert!(valid_ollama_ref("huihui_ai/qwen3.5-abliterated:9b"));
+        assert!(!valid_ollama_ref("Qwen3.5:9b"));
+        assert!(!valid_ollama_ref("a/b/c:1"));
+        assert!(!valid_ollama_ref("qwen; rm -rf"));
+        assert!(!valid_ollama_ref("../x"));
         assert!(!valid_ollama_ref("hf.co/x/y:Q4 ; rm"));
     }
 

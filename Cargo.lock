@@ -821,7 +821,7 @@ dependencies = [
 
 [[package]]
 name = "dockly"
-version = "1.4.1"
+version = "1.4.2"
 dependencies = [
  "bollard",
  "futures-util",

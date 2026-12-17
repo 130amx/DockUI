@@ -5,10 +5,11 @@ use std::sync::Arc;
 use tauri::ipc::Channel;
 use tauri::State;
 
-use crate::docker::{desktop, gpu, stats::StatsHub, supervisor::Engine, system};
+use crate::docker::{desktop, gpu, local_ai, stats::StatsHub, supervisor::Engine, system};
 use crate::error::{AppError, AppResult};
 use crate::models::{
-    DashboardSummary, DesktopInstallProgress, DockerDesktopInfo, EngineStatus, GpuStatus, ResourceSample,
+    DashboardSummary, DesktopInstallProgress, DockerDesktopInfo, EngineStatus, GpuStatus, LocalAiReport,
+    ResourceSample,
 };
 use crate::settings::{Settings, SettingsStore};
 
@@ -48,6 +49,13 @@ pub fn set_settings(store: State<'_, Arc<SettingsStore>>, mut settings: Settings
 pub async fn get_dashboard_summary(engine: State<'_, Arc<Engine>>) -> AppResult<DashboardSummary> {
     let docker = engine.client().await?;
     system::dashboard_summary(&docker).await
+}
+
+/// Herramientas de IA local del equipo y cuál conviene según el hardware.
+#[tauri::command]
+pub async fn get_local_ai_report(engine: State<'_, Arc<Engine>>) -> AppResult<LocalAiReport> {
+    let docker = engine.client().await.ok();
+    Ok(local_ai::report(docker.as_ref()).await)
 }
 
 /// Versión de Docker Desktop instalada y la última publicada.

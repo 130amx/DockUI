@@ -15,6 +15,7 @@ import { EngineCard } from "./EngineCard";
 import { RecentContainers } from "./RecentContainers";
 import { useResourceStats } from "./useResourceStats";
 import { GpuCard } from "@/features/gpu/GpuCard";
+import { LocalAiCard } from "@/features/local-ai/LocalAiCard";
 import { DockerUpdateBanner } from "@/features/connection/DockerDesktopSetup";
 
 /** Barra segmentada running / paused / stopped. */
@@ -159,6 +160,12 @@ export function DashboardPage() {
       {connected && (
         <section className="mt-3">
           <GpuCard />
+        </section>
+      )}
+
+      {connected && (
+        <section className="mt-3">
+          <LocalAiCard />
         </section>
       )}
 

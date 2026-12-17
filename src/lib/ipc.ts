@@ -3,6 +3,7 @@ import type {
   AiDiscovery,
   DesktopInstallProgress,
   DockerDesktopInfo,
+  LocalAiReport,
   CliEvent,
   LogEvent,
   ShellEvent,
@@ -67,6 +68,8 @@ export const api = {
     engineStatus: () => call<EngineStatus>("get_engine_status"),
     retryConnection: () => call<EngineStatus>("retry_connection"),
     launchDockerDesktop: () => call<void>("launch_docker_desktop"),
+    /** Herramientas de IA local del equipo y cuál conviene según el hardware. */
+    localAi: () => call<LocalAiReport>("get_local_ai_report"),
     /** Versión de Docker Desktop instalada y la última publicada. */
     dockerDesktopInfo: () => call<DockerDesktopInfo>("get_docker_desktop_info"),
     /** Descarga e instala (o actualiza) Docker Desktop. `true`: hay que reiniciar Windows. */
