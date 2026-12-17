@@ -43,7 +43,7 @@ pub struct GpuModel {
     pub size_vram: u64,
 }
 
-/// Todo lo que Dockly sabe de la gráfica.
+/// Todo lo que DockUI sabe de la gráfica.
 #[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]

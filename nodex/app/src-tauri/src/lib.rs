@@ -7,7 +7,7 @@ use nodex_core::{commands as nx, Nodex};
 use tauri::{Emitter, Manager, State};
 
 /// Nota pedida al arrancar (`nodex.exe --open "Carpeta/Nota.md"`), p. ej.
-/// desde el botón «Abrir en NodeX» de Dockly. La interfaz la recoge una vez.
+/// desde el botón «Abrir en NodeX» de DockUI. La interfaz la recoge una vez.
 struct LaunchNote(Mutex<Option<String>>);
 
 /// Evento con la nota que pide abrir otra instancia de NodeX.

@@ -12,7 +12,7 @@ let running = false;
 /**
  * Mientras la app está abierta, cada minuto: trae las conversaciones nuevas
  * de Claude Code e importa las exportaciones de claude.ai que aparezcan en
- * Descargas. `canRun` decide si toca (en Dockly, solo con NodeX instalado y
+ * Descargas. `canRun` decide si toca (en DockUI, solo con NodeX instalado y
  * activado). Se puede llamar varias veces: solo hay un bucle.
  */
 export function startAutoSync(canRun: () => boolean = () => true) {

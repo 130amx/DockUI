@@ -157,7 +157,7 @@ const LEVEL: Record<string, { label: string; hint: string; cls: string } | undef
   },
 };
 
-/** Herramientas que pidió el modelo. Son simuladas: Dockly no ejecuta nada. */
+/** Herramientas que pidió el modelo. Son simuladas: DockUI no ejecuta nada. */
 function ToolCalls({ calls }: { calls: NonNullable<UiMessage["toolCalls"]> }) {
   return (
     <div className="mt-2 space-y-1.5">

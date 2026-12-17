@@ -50,7 +50,7 @@ impl HuggingFace {
     pub fn new() -> Arc<Self> {
         Arc::new(Self {
             hub: reqwest::Client::builder()
-                .user_agent(concat!("Dockly/", env!("CARGO_PKG_VERSION")))
+                .user_agent(concat!("DockUI/", env!("CARGO_PKG_VERSION")))
                 .connect_timeout(Duration::from_secs(8))
                 .timeout(Duration::from_secs(20))
                 .build()
@@ -182,7 +182,7 @@ impl HuggingFace {
             .collect())
     }
 
-    /// Qué está descargando ahora un contenedor Ollama, lo haya iniciado Dockly o no.
+    /// Qué está descargando ahora un contenedor Ollama, lo haya iniciado DockUI o no.
     pub async fn downloads(docker: &Docker, container: &str) -> AppResult<OllamaDownloads> {
         let opts = ListContainersOptionsBuilder::default()
             .filters(&HashMap::from([("status", vec!["running"])]))

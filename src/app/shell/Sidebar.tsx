@@ -96,7 +96,7 @@ export function Sidebar() {
         <span className="text-fg">
           <LogoMark size={22} />
         </span>
-        {!collapsed && <span className="text-[15px] font-semibold tracking-tight">Dockly</span>}
+        {!collapsed && <span className="text-[15px] font-semibold tracking-tight">DockUI</span>}
       </div>
 
       <nav className={cn("flex flex-1 flex-col gap-0.5", collapsed ? "px-2" : "px-3")}>

@@ -12,7 +12,7 @@ use ts_rs::TS;
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct Settings {
-    /// Abrir Docker Desktop automáticamente si el Engine no está en ejecución al iniciar Dockly.
+    /// Abrir Docker Desktop automáticamente si el Engine no está en ejecución al iniciar DockUI.
     pub auto_start_docker: bool,
     /// Solo para migrar: el vault de NodeX vive ahora en `%APPDATA%\NodeX\config.json`.
     #[ts(skip)]

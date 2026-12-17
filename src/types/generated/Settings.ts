@@ -2,6 +2,6 @@
 
 export type Settings = { 
 /**
- * Abrir Docker Desktop automáticamente si el Engine no está en ejecución al iniciar Dockly.
+ * Abrir Docker Desktop automáticamente si el Engine no está en ejecución al iniciar DockUI.
  */
 autoStartDocker: boolean, };

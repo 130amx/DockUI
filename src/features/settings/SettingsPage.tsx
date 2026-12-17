@@ -76,10 +76,10 @@ export function SettingsPage() {
       </Card>
 
       <Card>
-        <CardHeader title="Docker" description="Cómo se comporta Dockly con Docker Engine." />
+        <CardHeader title="Docker" description="Cómo se comporta DockUI con Docker Engine." />
         <Row
           title="Iniciar Docker automáticamente"
-          description="Si Docker Desktop no está en ejecución al abrir Dockly, se abre por ti."
+          description="Si Docker Desktop no está en ejecución al abrir DockUI, se abre por ti."
           control={
             settings.data ? (
               <Switch
@@ -119,7 +119,7 @@ export function SettingsPage() {
           description={
             nodexApp?.installed === false
               ? "Necesita la app NodeX instalada. Instálala y vuelve aquí: se detecta sola."
-              : "Muestra tus notas de NodeX dentro de Dockly. Usa la misma carpeta que la app NodeX y la de Claude: lo que cambies en una se ve en las demás. Funciona aunque Docker esté apagado."
+              : "Muestra tus notas de NodeX dentro de DockUI. Usa la misma carpeta que la app NodeX y la de Claude: lo que cambies en una se ve en las demás. Funciona aunque Docker esté apagado."
           }
           control={
             nodexApp?.installed === false ? (

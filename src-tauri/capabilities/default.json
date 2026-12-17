@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permisos mínimos de la ventana principal: eventos, controles de ventana y el selector de carpetas (vault de NodeX). Los comandos de Dockly se registran en lib.rs.",
+  "description": "Permisos mínimos de la ventana principal: eventos, controles de ventana y el selector de carpetas (vault de NodeX). Los comandos de DockUI se registran en lib.rs.",
   "windows": [
     "main"
   ],

@@ -1,11 +1,11 @@
-//! Chats como notas: conversaciones de Claude Code, claude.ai y Dockly
+//! Chats como notas: conversaciones de Claude Code, claude.ai y DockUI
 //! convertidas en Markdown dentro del vault, para buscarlas, enlazarlas y que
 //! Claude pueda consultarlas.
 //!
 //! ```text
 //! Chats/
 //! ├─ Chats.md                      índice general
-//! ├─ Dockly.md, Dockly/…           Chat de Dockly (Ollama)
+//! ├─ DockUI.md, DockUI/…           Chat de DockUI (Ollama)
 //! └─ Claude/
 //!    ├─ Claude Code.md             índice → un índice por proyecto
 //!    ├─ Claude Code/<Proyecto>.md, Claude Code/<Proyecto>/<fecha> <título>.md
@@ -49,24 +49,24 @@ pub(crate) const FORMAT: &str = "f4";
 pub enum Source {
     ClaudeCode,
     ClaudeAi,
-    Dockly,
+    DockUI,
 }
 
 impl Source {
-    pub const ALL: [Source; 3] = [Source::ClaudeCode, Source::ClaudeAi, Source::Dockly];
+    pub const ALL: [Source; 3] = [Source::ClaudeCode, Source::ClaudeAi, Source::DockUI];
 
     pub fn key(self) -> &'static str {
         match self {
             Source::ClaudeCode => "claude-code",
             Source::ClaudeAi => "claude-ai",
-            Source::Dockly => "dockly",
+            Source::DockUI => "dockly",
         }
     }
     fn label(self) -> &'static str {
         match self {
             Source::ClaudeCode => "Claude Code",
             Source::ClaudeAi => "claude.ai",
-            Source::Dockly => "Dockly",
+            Source::DockUI => "DockUI",
         }
     }
     /// Carpeta de las notas de esta fuente (relativa al vault).
@@ -74,12 +74,12 @@ impl Source {
         match self {
             Source::ClaudeCode => "Chats/Claude/Claude Code",
             Source::ClaudeAi => "Chats/Claude/claude.ai",
-            Source::Dockly => "Chats/Dockly",
+            Source::DockUI => "Chats/DockUI",
         }
     }
     fn assistant(self) -> &'static str {
         match self {
-            Source::Dockly => "Asistente",
+            Source::DockUI => "Asistente",
             _ => "Claude",
         }
     }
@@ -238,9 +238,30 @@ pub fn status(root: &Path) -> ChatsStatus {
         claude_code_found: found,
         claude_code: count(Source::ClaudeCode),
         claude_ai: count(Source::ClaudeAi),
-        dockly: count(Source::Dockly),
+        dockly: count(Source::DockUI),
         claude_code_synced: st.synced.get(Source::ClaudeCode.key()).copied(),
     }
+}
+
+/// DockUI se llamaba Dockly: nombre y carpeta antiguos de sus chats.
+const OLD_NAME: &str = "Dockly";
+const OLD_DOCKUI_DIR: &str = "Chats/Dockly";
+
+/// Una sola vez: mueve `Chats/Dockly` a `Chats/DockUI` (su índice se vuelve a
+/// generar) y renombra el tema «Dockly» en `.nodex/temas.json`. Devuelve si
+/// hay que actualizar el estado y los enlaces.
+fn migrate_old_name(root: &Path) -> bool {
+    let mut renamed = false;
+    let old = root.join(OLD_DOCKUI_DIR);
+    let new = root.join(Source::DockUI.dir());
+    if old.is_dir() && !new.exists() && std::fs::rename(&old, &new).is_ok() {
+        let _ = std::fs::remove_file(root.join(format!("{OLD_DOCKUI_DIR}.md")));
+        renamed = true;
+    }
+    if topics::rename_topic(root, OLD_NAME, Source::DockUI.label(), "dockui") {
+        renamed = true;
+    }
+    renamed
 }
 
 /// Escribe conversaciones en el vault y mantiene los índices.
@@ -250,7 +271,7 @@ pub struct Writer {
     pub report: SyncReport,
     touched: Vec<Source>,
     topics: topics::Detector,
-    /// NodeX, Dockly y nodex-mcp pueden escribir chats a la vez: el estado se
+    /// NodeX, DockUI y nodex-mcp pueden escribir chats a la vez: el estado se
     /// lee y se guarda con el candado puesto.
     _lock: Option<SyncLock>,
 }
@@ -258,14 +279,67 @@ pub struct Writer {
 impl Writer {
     pub fn new(root: &Path) -> Self {
         let lock = SyncLock::acquire(root, std::time::Duration::from_secs(10));
-        Self {
+        // Con el candado puesto: los temas pueden cambiar con la migración.
+        let renamed = migrate_old_name(root);
+        let mut w = Self {
             root: root.to_path_buf(),
             state: load_state(root),
             report: SyncReport::default(),
             touched: Vec::new(),
             topics: topics::Detector::load(root),
             _lock: lock,
+        };
+        if renamed && w.migrate_entries() {
+            // Índices con los nombres nuevos, aunque luego no se escriba ningún chat.
+            let _ = w.write_hubs(Source::DockUI);
+            let _ = w.write_topic_hubs();
+            let _ = w.write_root_hub();
+            let _ = w.save_state();
         }
+        w
+    }
+
+    /// Rutas y temas del estado con el nombre nuevo (DockUI se llamaba Dockly),
+    /// y los enlaces de las notas de chat generadas. Devuelve si cambió algo.
+    fn migrate_entries(&mut self) -> bool {
+        let mut changed = false;
+        for e in self.state.entries.values_mut() {
+            if let Some(rest) = e.path.strip_prefix(&format!("{OLD_DOCKUI_DIR}/")) {
+                e.path = format!("{}/{rest}", Source::DockUI.dir());
+                changed = true;
+            }
+            for t in e.topics.iter_mut().filter(|t| *t == OLD_NAME) {
+                *t = Source::DockUI.label().to_string();
+                changed = true;
+            }
+        }
+        let renames = [
+            (format!("[[{OLD_DOCKUI_DIR}|{OLD_NAME}]]"), format!("[[{}|{}]]", Source::DockUI.dir(), Source::DockUI.label())),
+            (format!("[[{OLD_DOCKUI_DIR}/"), format!("[[{}/", Source::DockUI.dir())),
+            (
+                format!("[[{}/{OLD_NAME}|{OLD_NAME}]]", topics::TOPICS_DIR),
+                format!("[[{}/{}|{}]]", topics::TOPICS_DIR, Source::DockUI.label(), Source::DockUI.label()),
+            ),
+        ];
+        for e in self.state.entries.values() {
+            let path = self.root.join(&e.path);
+            let Ok(md) = std::fs::read_to_string(&path) else { continue };
+            let mut new = md.clone();
+            for (from, to) in &renames {
+                new = new.replace(from.as_str(), to);
+            }
+            if new != md {
+                let _ = write_atomic(&path, new.as_bytes());
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    fn save_state(&self) -> AppResult<()> {
+        let data = serde_json::to_vec_pretty(&self.state).map_err(|e| AppError::Internal(e.to_string()))?;
+        write_atomic(&state_file(&self.root), &data)
+            .map_err(|e| AppError::Internal(format!("No se pudo guardar el estado de los chats: {e}")))
     }
 
     /// ¿Hay que (re)escribir esta conversación?
@@ -408,9 +482,7 @@ impl Writer {
             self.write_topic_hubs()?;
             self.write_root_hub()?;
         }
-        let data = serde_json::to_vec_pretty(&self.state).map_err(|e| AppError::Internal(e.to_string()))?;
-        write_atomic(&state_file(&self.root), &data)
-            .map_err(|e| AppError::Internal(format!("No se pudo guardar el estado de los chats: {e}")))?;
+        self.save_state()?;
         Ok(self.report)
     }
 
@@ -727,7 +799,7 @@ mod tests {
             id: id.into(),
             title: title.into(),
             project: project.map(Into::into),
-            cwd: Some(r"C:\x\Dockly".into()),
+            cwd: Some(r"C:\x\DockUI".into()),
             model: Some("claude".into()),
             started: 1_796_000_000_000,
             ended: 1_796_000_100_000,
@@ -752,18 +824,18 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
         let mut w = Writer::new(root);
-        w.write(&conv("a", Some("Dockly"), "Primera"), "1").unwrap();
+        w.write(&conv("a", Some("DockUI"), "Primera"), "1").unwrap();
         w.write(&conv("b", None, "Suelta"), "1").unwrap();
         let r = w.finish(Some(Source::ClaudeCode)).unwrap();
         assert_eq!((r.created, r.updated), (2, 0));
 
-        let dockly_dir = root.join("Chats/Claude/Claude Code/Dockly");
+        let dockly_dir = root.join("Chats/Claude/Claude Code/DockUI");
         let files: Vec<_> = std::fs::read_dir(&dockly_dir).unwrap().collect();
         assert_eq!(files.len(), 1);
-        let hub = std::fs::read_to_string(root.join("Chats/Claude/Claude Code/Dockly.md")).unwrap();
+        let hub = std::fs::read_to_string(root.join("Chats/Claude/Claude Code/DockUI.md")).unwrap();
         assert!(hub.contains("Primera"));
         let top = std::fs::read_to_string(root.join("Chats/Claude/Claude Code.md")).unwrap();
-        assert!(top.contains("[[Chats/Claude/Claude Code/Dockly|Dockly]]"));
+        assert!(top.contains("[[Chats/Claude/Claude Code/DockUI|DockUI]]"));
         assert!(top.contains("Suelta"));
         assert!(root.join("Chats/Chats.md").is_file());
 
@@ -772,7 +844,7 @@ mod tests {
         assert!(w.is_current(Source::ClaudeCode, "a", "1"));
         drop(w); // suelta el candado
         let mut w = Writer::new(root);
-        w.write(&conv("a", Some("Dockly"), "Primera (cambiada)"), "2").unwrap();
+        w.write(&conv("a", Some("DockUI"), "Primera (cambiada)"), "2").unwrap();
         let r = w.finish(None).unwrap();
         assert_eq!((r.created, r.updated), (0, 1));
         assert_eq!(std::fs::read_dir(&dockly_dir).unwrap().count(), 1);

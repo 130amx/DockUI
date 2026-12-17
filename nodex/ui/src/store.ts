@@ -4,7 +4,7 @@ import { persist } from "zustand/middleware";
 export type NodexTheme = "system" | "light" | "dark";
 
 interface NodexUi {
-  /** Tema de la app NodeX (dentro de Dockly manda el de Dockly). */
+  /** Tema de la app NodeX (dentro de DockUI manda el de DockUI). */
   theme: NodexTheme;
   setTheme: (t: NodexTheme) => void;
   /** Panel del explorador visible. */

@@ -33,7 +33,7 @@ pub struct LocalAiTool {
     pub models: Option<u32>,
     /// Detalle: nombre del contenedor, ruta, «usa la gráfica»…
     pub detail: Option<String>,
-    /// Sus modelos aparecen en el Chat de Dockly.
+    /// Sus modelos aparecen en el Chat de DockUI.
     pub in_dockly: bool,
     /// Solo es una interfaz de chat (no descarga ni ejecuta modelos).
     pub ui_only: bool,
@@ -56,7 +56,7 @@ pub struct HardwareProfile {
     pub docker_ready: bool,
 }
 
-/// Qué propone Dockly hacer.
+/// Qué propone DockUI hacer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]

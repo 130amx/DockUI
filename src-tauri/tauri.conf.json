@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Dockly",
+  "productName": "DockUI",
   "version": "1.4.2",
   "identifier": "app.dockly.desktop",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Dockly",
+        "title": "DockUI",
         "width": 1280,
         "height": 820,
         "minWidth": 880,
@@ -44,6 +44,7 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser",
+        "installerHooks": "windows/hooks.nsh",
         "installerIcon": "icons/icon.ico",
         "headerImage": "installer/header.bmp",
         "sidebarImage": "installer/sidebar.bmp",
@@ -58,8 +59,8 @@
         "silent": true
       }
     },
-    "publisher": "Dockly",
-    "copyright": "© 2026 Dockly",
-    "longDescription": "Dockly es una interfaz de escritorio para gestionar Docker: contenedores, imágenes, volúmenes, redes, logs, terminal y modelos de IA locales."
+    "publisher": "DockUI",
+    "copyright": "© 2026 DockUI",
+    "longDescription": "DockUI es una interfaz de escritorio para gestionar Docker: contenedores, imágenes, volúmenes, redes, logs, terminal y modelos de IA locales."
   }
 }

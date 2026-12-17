@@ -1,4 +1,4 @@
-//! Instalar y actualizar Docker Desktop desde Dockly.
+//! Instalar y actualizar Docker Desktop desde DockUI.
 //!
 //! - Versión instalada: la que Windows apunta en «Aplicaciones instaladas».
 //! - Última versión: la lista de actualizaciones oficial de Docker (appcast),
@@ -37,7 +37,7 @@ fn arch() -> Option<&'static str> {
 fn http() -> AppResult<reqwest::Client> {
     reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(10))
-        .user_agent(concat!("Dockly/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("DockUI/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| AppError::Internal(e.to_string()))
 }
@@ -160,10 +160,10 @@ pub async fn install(mut progress: impl FnMut(DesktopInstallProgress)) -> AppRes
 
 async fn install_inner(progress: &mut impl FnMut(DesktopInstallProgress)) -> AppResult<bool> {
     if !cfg!(windows) || arch().is_none() {
-        return Err(AppError::InvalidInput("Dockly solo puede instalar Docker Desktop en Windows de 64 bits".into()));
+        return Err(AppError::InvalidInput("DockUI solo puede instalar Docker Desktop en Windows de 64 bits".into()));
     }
     let release = latest().await?;
-    let dir = std::env::temp_dir().join("Dockly");
+    let dir = std::env::temp_dir().join("DockUI");
     std::fs::create_dir_all(&dir).map_err(|e| AppError::Internal(e.to_string()))?;
     let file = dir.join(format!("DockerDesktopInstaller-{}.exe", release.version));
 

@@ -11,9 +11,9 @@ interface NodexAppState {
 }
 
 /**
- * ¿Está la app NodeX instalada? El apartado NodeX de Dockly y el guardado de
+ * ¿Está la app NodeX instalada? El apartado NodeX de DockUI y el guardado de
  * chats solo funcionan si lo está. Se comprueba al arrancar y cada vez que
- * Dockly vuelve a primer plano (por si lo acabas de instalar o desinstalar).
+ * DockUI vuelve a primer plano (por si lo acabas de instalar o desinstalar).
  */
 export const useNodexApp = create<NodexAppState>((set, get) => ({
   app: null,

@@ -24,7 +24,7 @@ export function RouteError() {
         </div>
         <h2 className="mt-4 text-sm font-medium text-fg">Esta sección ha fallado</h2>
         <p className="mt-1.5 text-xs text-fg-muted">
-          {stale ? "La app se ha actualizado. Recarga para continuar." : "Algo no ha ido bien al mostrarla. El resto de Dockly sigue funcionando."}
+          {stale ? "La app se ha actualizado. Recarga para continuar." : "Algo no ha ido bien al mostrarla. El resto de DockUI sigue funcionando."}
         </p>
         <pre className="selectable mt-3 max-h-32 overflow-auto rounded-md border border-line bg-subtle p-2 text-left font-mono text-2xs text-fg-muted whitespace-pre-wrap">
           {message}

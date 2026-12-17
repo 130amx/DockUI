@@ -153,7 +153,7 @@ fn kind_label(h: &SearchHit) -> &'static str {
     match h.source.as_deref() {
         Some("claude-code") => " · chat de Claude Code",
         Some("claude-ai") => " · chat de claude.ai",
-        Some("dockly") => " · chat de Dockly",
+        Some("dockly") => " · chat de DockUI",
         _ => "",
     }
 }
@@ -171,7 +171,7 @@ fn short(s: &str, max: usize) -> String {
 
 const INSTRUCTIONS: &str = "NodeX es la base de conocimiento personal del usuario: una carpeta de notas \
 Markdown (como Obsidian) que incluye sus proyectos, apuntes y el historial de sus chats con Claude \
-(Claude Code, claude.ai) y con modelos locales (Dockly). Antes de responder preguntas sobre sus \
+(Claude Code, claude.ai) y con modelos locales (DockUI). Antes de responder preguntas sobre sus \
 proyectos, decisiones pasadas o cosas que «ya hablamos», busca aquí con `search` y lee lo relevante con \
 `read_note`. Cita las notas por su ruta. Solo puedes crear notas o añadir al final de una existente; \
 pide permiso al usuario antes de escribir.";
@@ -217,7 +217,7 @@ fn base_tools() -> Value {
         },
         {
             "name": "read_note",
-            "description": "Lee una nota completa por su ruta relativa (por ejemplo «Proyectos/Dockly.md»).",
+            "description": "Lee una nota completa por su ruta relativa (por ejemplo «Proyectos/DockUI.md»).",
             "inputSchema": { "type": "object", "properties": {
                 "path": { "type": "string" },
                 "max_chars": { "type": "integer", "description": "Recorta notas muy largas (por defecto 60000)" }
@@ -240,7 +240,7 @@ fn base_tools() -> Value {
         },
         {
             "name": "list_chats",
-            "description": "Lista las conversaciones guardadas: de Claude Code, de claude.ai o del Chat de Dockly.",
+            "description": "Lista las conversaciones guardadas: de Claude Code, de claude.ai o del Chat de DockUI.",
             "inputSchema": { "type": "object", "properties": {
                 "source": { "type": "string", "enum": ["claude-code", "claude-ai", "dockly"] },
                 "limit": { "type": "integer" }

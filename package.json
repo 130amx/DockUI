@@ -1,15 +1,15 @@
 {
-  "name": "dockly",
+  "name": "dockui",
   "private": true,
   "license": "MIT",
   "version": "1.4.2",
   "type": "module",
-  "description": "Dockly — Container management, simplified.",
+  "description": "DockUI — Container management, simplified.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "gen:types": "cargo test -p dockly -p nodex-core export_bindings",
+    "gen:types": "cargo test -p dockui -p nodex-core export_bindings",
     "tauri": "tauri",
     "nodex:dev": "vite --config nodex/app/vite.config.ts",
     "nodex:build": "tsc --noEmit && vite build --config nodex/app/vite.config.ts",

@@ -820,7 +820,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "dockly"
+name = "dockui"
 version = "1.4.2"
 dependencies = [
  "bollard",

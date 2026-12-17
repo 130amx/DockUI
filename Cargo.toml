@@ -1,4 +1,4 @@
-# Workspace: Dockly, NodeX y el núcleo que comparten.
+# Workspace: DockUI, NodeX y el núcleo que comparten.
 [workspace]
 resolver = "2"
 members = ["src-tauri", "nodex/core", "nodex/app/src-tauri", "nodex/mcp"]

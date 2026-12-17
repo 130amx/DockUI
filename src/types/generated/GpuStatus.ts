@@ -4,7 +4,7 @@ import type { GpuInfo } from "./GpuInfo";
 import type { GpuModel } from "./GpuModel";
 
 /**
- * Todo lo que Dockly sabe de la gráfica.
+ * Todo lo que DockUI sabe de la gráfica.
  */
 export type GpuStatus = { 
 /**

@@ -46,7 +46,7 @@ function useTheme() {
 
 /**
  * Notas que piden abrir desde fuera: al arrancar con `--open` o, si NodeX ya
- * estaba abierto, desde otra instancia (botón «Abrir en NodeX» de Dockly).
+ * estaba abierto, desde otra instancia (botón «Abrir en NodeX» de DockUI).
  */
 function useOpenRequests() {
   useEffect(() => {

@@ -1,12 +1,12 @@
 [package]
-name = "dockly"
+name = "dockui"
 version = "1.4.2"
-description = "Dockly — Container management, simplified."
+description = "DockUI — Container management, simplified."
 edition = "2021"
 publish = false
 
 [lib]
-name = "dockly_lib"
+name = "dockui_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

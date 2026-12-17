@@ -15,7 +15,7 @@ use crate::docker::ai::{is_ollama, ollama_endpoint};
 use crate::docker::{gpu, system::container_name};
 use crate::models::{AiAction, AiRecommendation, HardwareProfile, LocalAiKind, LocalAiReport, LocalAiTool};
 
-/// Modelos que Dockly recomienda (familia qwen3.5 de la librería de Ollama:
+/// Modelos que DockUI recomienda (familia qwen3.5 de la librería de Ollama:
 /// entiende imágenes y herramientas) y lo que ocupa cada uno, en MB.
 const MODELS: [(&str, u32); 5] = [
     ("qwen3.5:27b", 17_479),
@@ -489,7 +489,7 @@ pub fn recommend(
         Some((name, running, has_gpu)) => {
             rec.container = Some(name.clone());
             rec.tool_reason = format!(
-                "Ya lo tienes{gpu_note}. Es lo que mejor se integra con Dockly: sus modelos salen en el Chat, y aquí descargas más desde Hugging Face."
+                "Ya lo tienes{gpu_note}. Es lo que mejor se integra con DockUI: sus modelos salen en el Chat, y aquí descargas más desde Hugging Face."
             );
             let downloaded = ollama_models.iter().any(|m| m == model || m == &format!("{model}:latest"));
             rec.action = if vendor == "nvidia" && nvidia_in_docker && !has_gpu {
@@ -499,7 +499,7 @@ pub fn recommend(
                 AiAction::EnableGpu
             } else if !*running {
                 rec.tool_reason = format!(
-                    "Ya lo tienes{gpu_note}, pero «{name}» está parado. Es lo que mejor se integra con Dockly: sus modelos salen en el Chat."
+                    "Ya lo tienes{gpu_note}, pero «{name}» está parado. Es lo que mejor se integra con DockUI: sus modelos salen en el Chat."
                 );
                 AiAction::StartOllama
             } else if !downloaded {
@@ -515,7 +515,7 @@ pub fn recommend(
                 .map(|t| t.name.as_str())
                 .collect();
             rec.tool_reason = format!(
-                "Dockly lo crea con un clic{gpu_note}. Es lo que mejor se integra con Dockly: sus modelos salen en el Chat, y descargas más desde Hugging Face.{}",
+                "DockUI lo crea con un clic{gpu_note}. Es lo que mejor se integra con DockUI: sus modelos salen en el Chat, y descargas más desde Hugging Face.{}",
                 if others.is_empty() {
                     String::new()
                 } else {

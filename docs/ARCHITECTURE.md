@@ -1,4 +1,4 @@
-# Dockly — Fase 1: Arquitectura y planificación
+# DockUI — Fase 1: Arquitectura y planificación
 
 > *Container management, simplified.*
 
@@ -24,7 +24,7 @@ Documento de referencia para todas las fases. Cualquier decisión que cambie lo 
 Aplicación de escritorio con dos procesos claramente separados:
 
 ```
-┌──────────────────────────── Dockly.exe ─────────────────────────────┐
+┌──────────────────────────── DockUI.exe ─────────────────────────────┐
 │                                                                     │
 │  FRONTEND (WebView2)                    BACKEND (Rust, nativo)      │
 │  React + TypeScript                     Tauri core                  │
@@ -83,7 +83,7 @@ Aplicación de escritorio con dos procesos claramente separados:
 ## 3. Estructura de carpetas
 
 ```
-Dockly/
+DockUI/
 ├─ docs/
 │  └─ ARCHITECTURE.md
 ├─ brand/                        # Identidad visual (fuente)
@@ -242,10 +242,10 @@ Reconexión con *backoff* (1 s → 2 s → 5 s → máx. 10 s). Al reconectar, e
 | Ventana minimizada/oculta | Se pausan stats y polling; los eventos siguen y se aplican al volver | Casi nulo |
 
 ### 5.5 Seguridad
-- Capabilities de Tauri: la ventana solo puede invocar los comandos de Dockly; sin plugin de shell genérico ni acceso libre a FS.
+- Capabilities de Tauri: la ventana solo puede invocar los comandos de DockUI; sin plugin de shell genérico ni acceso libre a FS.
 - CSP estricta, sin recursos remotos (fuentes e iconos empaquetados).
 - Validación de entradas en `commands/` (nombres, puertos, rutas de bind mount).
-- **Credenciales de registro:** Dockly no las guarda. Para pulls privados (Fase 4) se delega en los *credential helpers* de Docker (`docker-credential-desktop` / `wincred`, Administrador de credenciales de Windows). Las descargas públicas de Docker Hub no requieren credenciales.
+- **Credenciales de registro:** DockUI no las guarda. Para pulls privados (Fase 4) se delega en los *credential helpers* de Docker (`docker-credential-desktop` / `wincred`, Administrador de credenciales de Windows). Las descargas públicas de Docker Hub no requieren credenciales.
 - La consola de comandos (Fase 6) lanza el binario `docker` directamente con argumentos (sin pasar por `cmd`/PowerShell), evitando inyección de comandos de shell: `;`, `&&` o `|` llegan a docker como texto. No usa pseudo-terminal, así que los comandos interactivos (`-it`) se rechazan y se remite a la pestaña Shell. Los subcomandos que borran o detienen (`rm`, `rmi`, `prune`, `kill`, `stop`, `down`…) piden confirmación.
 
 ---
@@ -265,11 +265,11 @@ Reconexión con *backoff* (1 s → 2 s → 5 s → máx. 10 s). Al reconectar, e
 
 ### Requisitos añadidos durante la Fase 2
 
-- **Arranque automático de Docker** *(implementado en la Fase 2)*: si el Engine no responde al abrir Dockly y Docker Desktop está instalado, se abre una vez por sesión. Desactivable en Ajustes → Docker (`settings.json` en la carpeta de configuración del usuario).
+- **Arranque automático de Docker** *(implementado en la Fase 2)*: si el Engine no responde al abrir DockUI y Docker Desktop está instalado, se abre una vez por sesión. Desactivable en Ajustes → Docker (`settings.json` en la carpeta de configuración del usuario).
 - **Modo simple por defecto** *(implementado)*: la barra lateral muestra solo Dashboard y Contenedores (y Chat). Imágenes, Volúmenes, Redes y Terminal aparecen al activar Ajustes → Opciones avanzadas; sus rutas redirigen al Dashboard si están ocultas. Preferencia de interfaz guardada en `localStorage`.
 - **Extensión Hugging Face** *(implementada: `src-tauri/src/extensions/huggingface.rs`, `src/features/huggingface/`)*: paquete opcional que se activa en Ajustes → Extensiones. Si no hay Ollama, ofrece crearlo (ollama/ollama, puerto 11434, volumen `ollama`). Avisa si una versión puede no caber en la memoria de Docker, omite los GGUF partidos (Ollama no los admite) y permite borrar modelos instalados con confirmación. HTTPS con el TLS nativo de Windows (schannel). Busca modelos GGUF con la API pública de Hugging Face (`/api/models?filter=gguf`) y los descarga a través de Ollama (`POST /api/pull` con `hf.co/{repo}:{cuantización}`), mostrando el progreso. Los modelos privados o con acceso restringido necesitarían un token, que se guardaría en el Administrador de credenciales de Windows y nunca en texto plano.
 - **Extensión NodeX** *(Fase 1 de planificación hecha: ver [nodex/ARCHITECTURE.md](nodex/ARCHITECTURE.md))*: espacio de conocimiento integrado (notas Markdown locales, enlaces, grafo) conectado a los recursos Docker. Funciona aunque Docker esté apagado.
-- **Servidor MCP** *(propuesto por el equipo, pendiente de diseño)*: expone herramientas de Dockly (listar, iniciar y detener contenedores, ver logs…) para que Claude pueda usarlas. Las operaciones destructivas siguen necesitando confirmación.
+- **Servidor MCP** *(propuesto por el equipo, pendiente de diseño)*: expone herramientas de DockUI (listar, iniciar y detener contenedores, ver logs…) para que Claude pueda usarlas. Las operaciones destructivas siguen necesitando confirmación.
 - **Pestaña Chat** *(implementada)*: `docker/ai.rs` (detección + streaming), `commands/chat.rs`, `src/features/chat/`. Conversaciones guardadas en `localStorage` (máx. 50); los tokens se aplican agrupados cada 50 ms.: detección de modelos en Docker y chat con ellos.
   - **Detección**: contenedores cuya imagen es `ollama/*` con un puerto publicado → `GET /api/tags` del contenedor; además Docker Model Runner (`localhost:12434/engines/v1/models`, API compatible con OpenAI) cuando esté activado.
   - **Selector de modelo** junto al campo de mensaje (desplegable con el nombre del modelo, el origen y el tamaño).

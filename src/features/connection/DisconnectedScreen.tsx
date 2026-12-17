@@ -22,17 +22,17 @@ const guides: Record<Exclude<EngineState, "connected">, Guide> = {
   notRunning: {
     icon: <PlugZap size={18} strokeWidth={1.75} />,
     title: "Docker Engine no está en ejecución",
-    description: "Docker está instalado, pero Dockly no puede comunicarse con el Engine.",
+    description: "Docker está instalado, pero DockUI no puede comunicarse con el Engine.",
     steps: [
       <>Abre <b className="font-medium text-fg">Docker Desktop</b> y espera a que indique <i>Engine running</i>.</>,
       <>Si usas Docker sin Docker Desktop, comprueba que el servicio está iniciado: {code("Get-Service docker")}</>,
-      <>Dockly se reconectará automáticamente en cuanto el Engine responda.</>,
+      <>DockUI se reconectará automáticamente en cuanto el Engine responda.</>,
     ],
   },
   notInstalled: {
     icon: <Download size={18} strokeWidth={1.75} />,
     title: "Docker no está instalado",
-    description: "Dockly necesita Docker para gestionar contenedores. Puedes instalarlo desde aquí mismo.",
+    description: "DockUI necesita Docker para gestionar contenedores. Puedes instalarlo desde aquí mismo.",
     steps: [],
   },
   permissionDenied: {
@@ -65,7 +65,7 @@ const guides: Record<Exclude<EngineState, "connected">, Guide> = {
 const launchingGuide: Guide = {
   icon: <Spinner size={18} />,
   title: "Iniciando Docker Desktop…",
-  description: "Dockly lo ha abierto por ti. Suele tardar entre 10 y 30 segundos; la conexión será automática.",
+  description: "DockUI lo ha abierto por ti. Suele tardar entre 10 y 30 segundos; la conexión será automática.",
   steps: [],
 };
 
@@ -126,7 +126,7 @@ export function DisconnectedScreen({
             <InstallDockerPanel />
             <p className="mt-3 text-xs text-fg-faint">
               ¿Prefieres hacerlo tú? Descárgalo de {code("docs.docker.com/desktop/setup/install/windows-install")}, actívale{" "}
-              WSL 2 y vuelve a Dockly: se conectará solo.
+              WSL 2 y vuelve a DockUI: se conectará solo.
             </p>
           </>
         )}
@@ -156,7 +156,7 @@ export function DisconnectedScreen({
 
         {launch.isSuccess && !status?.launching && (
           <p className="mt-3 text-xs text-fg-faint">
-            Docker Desktop se está iniciando. Puede tardar unos segundos; Dockly se conectará solo.
+            Docker Desktop se está iniciando. Puede tardar unos segundos; DockUI se conectará solo.
           </p>
         )}
         {launch.error && <p className="mt-3 text-xs text-danger">{launch.error.message}</p>}

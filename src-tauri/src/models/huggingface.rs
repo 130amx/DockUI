@@ -51,7 +51,7 @@ pub struct OllamaTarget {
     pub issue: Option<String>,
 }
 
-/// Descargas que está haciendo un contenedor Ollama, las inicie Dockly o no
+/// Descargas que está haciendo un contenedor Ollama, las inicie DockUI o no
 /// (por ejemplo `docker exec ollama ollama pull …` desde una terminal).
 #[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]

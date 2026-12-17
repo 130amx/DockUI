@@ -149,7 +149,7 @@ function Action({ r, gpuName }: { r: AiRecommendation; gpuName: string | null })
             onOpenChange={setConfirm}
             title="Usar la gráfica"
             resource={r.container ?? "ollama"}
-            description="Docker solo da la gráfica a un contenedor al crearlo, así que Dockly lo volverá a crear con la misma configuración, el mismo nombre y los mismos volúmenes: no se pierde nada (tus modelos tampoco). Se reiniciará unos segundos."
+            description="Docker solo da la gráfica a un contenedor al crearlo, así que DockUI lo volverá a crear con la misma configuración, el mismo nombre y los mismos volúmenes: no se pierde nada (tus modelos tampoco). Se reiniciará unos segundos."
             confirmLabel="Activar la gráfica"
             onConfirm={async () => {
               await api.system.enableGpu(r.container ?? "ollama");

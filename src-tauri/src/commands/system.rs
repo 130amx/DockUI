@@ -76,7 +76,7 @@ pub async fn install_docker_desktop(
     })
     .await?;
     if !restart {
-        // Recién instalado: se abre para que el Engine arranque y Dockly conecte.
+        // Recién instalado: se abre para que el Engine arranque y DockUI conecte.
         let _ = engine.launch_docker_desktop();
     }
     Ok(restart)

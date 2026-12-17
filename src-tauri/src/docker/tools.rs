@@ -1,7 +1,7 @@
 //! Herramientas que se ofrecen al modelo en el «modo herramientas» del chat.
 //!
 //! Por ahora son **simuladas**: el modelo puede pedirlas y la interfaz muestra
-//! qué herramienta eligió y con qué argumentos, pero Dockly no ejecuta nada.
+//! qué herramienta eligió y con qué argumentos, pero DockUI no ejecuta nada.
 //! Sirve para comprobar si un modelo sabe usar herramientas antes de darle
 //! acceso real al PC (eso llegará con permisos por niveles).
 
@@ -90,7 +90,7 @@ const TOOLS: &[Spec] = &[
         &[("text", "Qué recordar"), ("when", "Cuándo, p. ej. «mañana a las 9» o «en 20 minutos»")],
         Write,
     ),
-    // ── Docker (Dockly) ──
+    // ── Docker (DockUI) ──
     spec("list_containers", "Lista los contenedores de Docker y su estado", &[], Read),
     spec(
         "container_action",
@@ -119,7 +119,7 @@ const TOOLS: &[Spec] = &[
     ),
     // ── Notas (NodeX) ──
     spec("search_notes", "Busca en las notas personales del usuario (NodeX)", &[("query", "Texto a buscar")], Read),
-    spec("read_note", "Lee una nota completa de NodeX", &[("path", "Ruta de la nota, p. ej. Proyectos/Dockly.md")], Read),
+    spec("read_note", "Lee una nota completa de NodeX", &[("path", "Ruta de la nota, p. ej. Proyectos/DockUI.md")], Read),
     spec("recent_notes", "Lista las notas de NodeX modificadas hace poco", &[], Read),
     spec(
         "create_note",

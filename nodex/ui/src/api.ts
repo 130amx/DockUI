@@ -40,7 +40,7 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
   }
 }
 
-/** Comandos de nodex-core. Los registran igual la app NodeX y Dockly. */
+/** Comandos de nodex-core. Los registran igual la app NodeX y DockUI. */
 export const nodexApi = {
   status: () => call<NodexStatus>("nodex_status"),
   openVault: (path: string) => call<VaultInfo>("nodex_open_vault", { path }),

@@ -1,6 +1,6 @@
 //! NodeX — Connect your knowledge.
 //!
-//! Núcleo compartido por la app NodeX, el apartado NodeX de Dockly y
+//! Núcleo compartido por la app NodeX, el apartado NodeX de DockUI y
 //! `nodex-mcp`. Todo trabaja sobre la misma carpeta de notas (el *vault*),
 //! configurada en `%APPDATA%\NodeX\config.json`.
 

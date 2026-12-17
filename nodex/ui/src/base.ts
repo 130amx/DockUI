@@ -1,5 +1,5 @@
 /**
- * Ruta donde vive NodeX dentro de la app que lo monta: "/nodex" en Dockly,
+ * Ruta donde vive NodeX dentro de la app que lo monta: "/nodex" en DockUI,
  * "" en la app NodeX. Se fija una vez al arrancar con `setNodexBase`.
  */
 let base = "";
@@ -14,12 +14,12 @@ export function nodexPath(sub = ""): string {
   return s ? `${base}/${s}` : base || "/";
 }
 
-/** NodeX como app propia (no dentro de Dockly). */
+/** NodeX como app propia (no dentro de DockUI). */
 export function isStandalone(): boolean {
   return base === "";
 }
 
-/** Lo que aporta la app que monta NodeX (solo Dockly lo usa). */
+/** Lo que aporta la app que monta NodeX (solo DockUI lo usa). */
 export interface NodexHost {
   /** Abre la app NodeX instalada, en esa nota si se da. */
   openInApp?: (notePath: string | null) => Promise<void>;

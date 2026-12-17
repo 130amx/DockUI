@@ -31,10 +31,10 @@ pub struct Engine {
     client: RwLock<Option<Docker>>,
     status: watch::Sender<EngineStatus>,
     wake: Notify,
-    /// Momento en que Dockly abrió Docker Desktop (si lo hizo y aún espera).
+    /// Momento en que DockUI abrió Docker Desktop (si lo hizo y aún espera).
     launched_at: std::sync::Mutex<Option<Instant>>,
     /// El arranque automático solo se intenta una vez por sesión: si el usuario
-    /// cierra Docker después, Dockly no lo vuelve a abrir por su cuenta.
+    /// cierra Docker después, DockUI no lo vuelve a abrir por su cuenta.
     auto_start_attempted: AtomicBool,
 }
 

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" aria-label="Dockly">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" aria-label="DockUI">
   <!-- Una "D" formada por tres contenedores apilados; la barra central crea la curva -->
   <rect x="12" y="13" width="30" height="10" rx="3" fill="currentColor"/>
   <rect x="12" y="27" width="40" height="10" rx="5" fill="#8B7CF6"/>

@@ -12,7 +12,7 @@ interface UiState {
   huggingFace: boolean;
   /** Extensión NodeX (notas y conocimiento). */
   nodex: boolean;
-  /** Guardar las conversaciones del Chat en NodeX (Chats/Dockly). */
+  /** Guardar las conversaciones del Chat en NodeX (Chats/DockUI). */
   saveChatsToNodex: boolean;
   /** El Chat consulta NodeX antes de responder (le pasa al modelo las notas relacionadas). */
   chatReadsNodex: boolean;

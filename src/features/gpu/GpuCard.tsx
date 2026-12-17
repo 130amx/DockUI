@@ -65,7 +65,7 @@ function Suggestion({ c }: { c: GpuContainer }) {
         onOpenChange={setOpen}
         title="Usar la gráfica"
         resource={c.name}
-        description="Docker solo da la gráfica a un contenedor al crearlo, así que Dockly lo volverá a crear con la misma configuración, el mismo nombre y los mismos volúmenes: no se pierde nada (por ejemplo, tus modelos). Se reiniciará unos segundos."
+        description="Docker solo da la gráfica a un contenedor al crearlo, así que DockUI lo volverá a crear con la misma configuración, el mismo nombre y los mismos volúmenes: no se pierde nada (por ejemplo, tus modelos). Se reiniciará unos segundos."
         confirmLabel="Activar la gráfica"
         onConfirm={async () => {
           await api.system.enableGpu(c.id);

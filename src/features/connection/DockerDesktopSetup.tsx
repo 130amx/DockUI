@@ -47,7 +47,7 @@ function useInstall() {
       void qc.invalidateQueries({ queryKey: qk.dockerDesktop });
       void qc.invalidateQueries({ queryKey: qk.engineStatus });
       if (restart) toast.success("Docker Desktop instalado", "Reinicia Windows para terminar la instalación.");
-      else toast.success("Docker Desktop listo", "Dockly se conectará en cuanto arranque.");
+      else toast.success("Docker Desktop listo", "DockUI se conectará en cuanto arranque.");
     },
   });
   return { ...mutation, progress };
@@ -92,7 +92,7 @@ export function InstallDockerPanel() {
 
   return (
     <div className="mt-6 rounded-lg border border-line bg-subtle p-4">
-      <p className="text-sm font-medium text-fg">Dockly puede instalarlo por ti</p>
+      <p className="text-sm font-medium text-fg">DockUI puede instalarlo por ti</p>
       <p className="mt-1 text-xs leading-relaxed text-fg-muted">
         Descarga Docker Desktop {info.latest ?? ""} desde la web oficial de Docker
         {info.downloadSize ? ` (${formatBytes(info.downloadSize)})` : ""}, comprueba que el instalador está firmado por
@@ -104,7 +104,7 @@ export function InstallDockerPanel() {
         <Progress progress={install.progress} />
       ) : restart ? (
         <p className="mt-4 flex items-center gap-2 text-sm text-success">
-          <RotateCcw size={14} /> Instalado. Reinicia Windows y vuelve a abrir Dockly.
+          <RotateCcw size={14} /> Instalado. Reinicia Windows y vuelve a abrir DockUI.
         </p>
       ) : (
         <div className="mt-4 flex items-center gap-3">
@@ -157,7 +157,7 @@ export function DockerUpdateBanner() {
         onOpenChange={setOpen}
         title="Actualizar Docker Desktop"
         resource={`${info.installed} → ${info.latest}`}
-        description={`Dockly descargará el instalador oficial${
+        description={`DockUI descargará el instalador oficial${
           info.downloadSize ? ` (${formatBytes(info.downloadSize)})` : ""
         } y lo ejecutará; Windows pedirá permiso de administrador. Durante la actualización Docker se cierra y tus contenedores se detienen unos minutos. Tus contenedores, imágenes y volúmenes se conservan.`}
         confirmLabel="Actualizar"

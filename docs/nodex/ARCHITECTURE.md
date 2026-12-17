@@ -6,23 +6,23 @@ Documento de referencia para todas las fases de NodeX. Cualquier decisión que c
 
 ---
 
-> **Revisado:** NodeX pasa a ser una app propia conectada con Dockly y con Claude. Ver [PLAN-v2.md](PLAN-v2.md).
+> **Revisado:** NodeX pasa a ser una app propia conectada con DockUI y con Claude. Ver [PLAN-v2.md](PLAN-v2.md).
 
-## 0. Enfoque: NodeX es una extensión de Dockly
+## 0. Enfoque: NodeX es una extensión de DockUI
 
-NodeX es el **espacio de conocimiento de Dockly**: notas en Markdown, enlaces entre notas y un grafo, con integración directa con los recursos Docker. Se activa en **Ajustes → Extensiones**, igual que Hugging Face.
+NodeX es el **espacio de conocimiento de DockUI**: notas en Markdown, enlaces entre notas y un grafo, con integración directa con los recursos Docker. Se activa en **Ajustes → Extensiones**, igual que Hugging Face.
 
 **Por qué integrado y no como app aparte** (decidido el 11-12-2026):
 
 - **Su diferencia es Docker.** Como app de notas genérica competiría con Obsidian, Notion o Logseq. Como "la documentación de tu infraestructura, conectada a tus contenedores", tiene identidad propia.
 - **La integración es directa.** Una nota puede mostrar el estado real de su contenedor; la ficha de un contenedor puede mostrar sus notas; el grafo puede mezclar notas y recursos Docker. No hace falta ningún protocolo entre programas.
-- **Hay un solo producto que mantener:** un instalador, una versión y un repositorio. Dockly es la base y lo demás son extensiones (Hugging Face, MCP, NodeX).
+- **Hay un solo producto que mantener:** un instalador, una versión y un repositorio. DockUI es la base y lo demás son extensiones (Hugging Face, MCP, NodeX).
 
 **Lo que se mantiene de la filosofía "independiente":**
 
-- **Las notas son del usuario.** Son archivos `.md` en una carpeta que él elige, y se pueden abrir con Obsidian, VS Code o el Bloc de notas. Desinstalar Dockly no borra nada.
+- **Las notas son del usuario.** Son archivos `.md` en una carpeta que él elige, y se pueden abrir con Obsidian, VS Code o el Bloc de notas. Desinstalar DockUI no borra nada.
 - **NodeX funciona sin Docker.** Sus rutas quedan fuera de `ConnectionGate`, que hoy bloquea toda la app cuando el Engine no responde. Con Docker apagado solo se desactivan las funciones de integración.
-- **El código va aislado,** en un módulo propio (`src-tauri/src/extensions/nodex/`, `src/features/nodex/`) que solo usa lo común de Dockly (diseño, IPC, errores). Si algún día conviene separarlo como app propia, es mover carpetas, no reescribir.
+- **El código va aislado,** en un módulo propio (`src-tauri/src/extensions/nodex/`, `src/features/nodex/`) que solo usa lo común de DockUI (diseño, IPC, errores). Si algún día conviene separarlo como app propia, es mover carpetas, no reescribir.
 - **Desactivar la extensión** oculta NodeX y detiene su vigilancia de archivos. Las notas y el índice quedan intactos en disco.
 
 ---
@@ -30,9 +30,9 @@ NodeX es el **espacio de conocimiento de Dockly**: notas en Markdown, enlaces en
 ## 1. Arquitectura
 
 ```
-┌─────────────────────────────── Dockly (Tauri 2) ───────────────────────────────┐
+┌─────────────────────────────── DockUI (Tauri 2) ───────────────────────────────┐
 │  Frontend (WebView2) — React 19 + TypeScript                                    │
-│  ┌──────── Dockly ───────┐   ┌───────────────────── NodeX ─────────────────────┐│
+│  ┌──────── DockUI ───────┐   ┌───────────────────── NodeX ─────────────────────┐│
 │  │ Dashboard, Contenedo- │   │ Inicio · Explorer · Editor (CodeMirror 6) ·     ││
 │  │ res, Chat, Imágenes…  │◄─►│ Grafo (sigma WebGL) · Etiquetas · Plantillas ·  ││
 │  │ (botón "Documentación"│   │ Búsqueda                                        ││
@@ -57,7 +57,7 @@ NodeX es el **espacio de conocimiento de Dockly**: notas en Markdown, enlaces en
 
 **Principio central: los archivos son la verdad y SQLite es una caché.**
 
-- Cada nota es un `.md` en una carpeta real. Se puede editar, sincronizar (OneDrive, Git…) o borrar fuera de Dockly.
+- Cada nota es un `.md` en una carpeta real. Se puede editar, sincronizar (OneDrive, Git…) o borrar fuera de DockUI.
 - El índice (`.nodex/index.db`) se puede borrar en cualquier momento: se reconstruye leyendo los archivos.
 - Lo que no cabe en un `.md` (favoritos, pestañas abiertas, colores del grafo) va en `.nodex/*.json`, legible y dentro del vault. Si copias la carpeta, te lo llevas todo.
 
@@ -65,7 +65,7 @@ NodeX es el **espacio de conocimiento de Dockly**: notas en Markdown, enlaces en
 
 ## 2. Tecnologías y justificación
 
-Se reutiliza todo el stack de Dockly: Tauri 2, React 19, TypeScript estricto, Vite, Tailwind v4, TanStack Query, Zustand y ts-rs. Lo nuevo es esto:
+Se reutiliza todo el stack de DockUI: Tauri 2, React 19, TypeScript estricto, Vite, Tailwind v4, TanStack Query, Zustand y ts-rs. Lo nuevo es esto:
 
 | Área | Elección | Por qué | Descartado |
 |---|---|---|---|
@@ -74,15 +74,15 @@ Se reutiliza todo el stack de Dockly: Tauri 2, React 19, TypeScript estricto, Vi
 | Grafo | **sigma.js 4 + graphology + ForceAtlas2 en un Web Worker** | Dibuja con **WebGL**: decenas de miles de nodos con fluidez, frente a ~1–2 mil con Canvas/SVG. El cálculo de posiciones va en otro hilo y **se detiene al estabilizarse** (cero CPU en reposo). graphology resuelve el grafo local (vecinos a N saltos). | D3 + SVG (lento a partir de cientos de nodos), Cytoscape (Canvas), react-force-graph (three.js pesado y siempre animando) |
 | Índice y búsqueda | **SQLite (rusqlite 0.44, incluido en el binario) + FTS5** | Búsqueda de texto completo en milisegundos sobre miles de notas, con ranking (BM25), sin acentos y con fragmentos resaltados. Las relaciones (enlaces, etiquetas, recursos Docker) se consultan con SQL. Un archivo, sin servidor. | Tantivy (más pesado), índice en memoria (RAM y arranque lento) |
 | Parseo en el backend | **pulldown-cmark 0.13** | Extrae encabezados, enlaces, etiquetas y bloques de código ignorando correctamente lo que va dentro de código. Los `[[wikilinks]]` se reconocen con un paso propio probado con tests. | Expresiones regulares (fallan con código y casos límite) |
-| Cambios externos | **notify 9** | Detecta ediciones, movimientos y borrados hechos fuera de Dockly (VS Code, Git, Explorador) y reindexa solo esos archivos. | Releer todo periódicamente (CPU) |
+| Cambios externos | **notify 9** | Detecta ediciones, movimientos y borrados hechos fuera de DockUI (VS Code, Git, Explorador) y reindexa solo esos archivos. | Releer todo periódicamente (CPU) |
 | Borrado | **trash 5** | Eliminar manda a la **Papelera de Windows**: se puede recuperar. | Borrado permanente |
-| Copias | **zip 9** | Instantáneas `.zip` del vault con retención. Formato estándar, se abre sin Dockly. | Formato propio |
-| Paleta de comandos | **cmdk 1.1** | Búsqueda difusa accesible con teclado y sin estilos impuestos. Será **global en Dockly**: busca notas y también ejecuta acciones de Docker. | Hacerla a mano |
+| Copias | **zip 9** | Instantáneas `.zip` del vault con retención. Formato estándar, se abre sin DockUI. | Formato propio |
+| Paleta de comandos | **cmdk 1.1** | Búsqueda difusa accesible con teclado y sin estilos impuestos. Será **global en DockUI**: busca notas y también ejecuta acciones de Docker. | Hacerla a mano |
 | Diálogos de archivo | **@tauri-apps/plugin-dialog** | Elegir la carpeta del vault, importar adjuntos. | — |
 
-**Impacto en Dockly:**
+**Impacto en DockUI:**
 - **Instalador:** unos +2 MB (SQLite y parsers).
-- **Descarga de la app:** el editor y el grafo se cargan solo al entrar en NodeX, gracias a la carga bajo demanda de la Fase 7 de Dockly. Quien no use NodeX no descarga ese código.
+- **Descarga de la app:** el editor y el grafo se cargan solo al entrar en NodeX, gracias a la carga bajo demanda de la Fase 7 de DockUI. Quien no use NodeX no descarga ese código.
 - **RAM:** con la extensión desactivada no hay índice ni vigilancia de archivos, así que el consumo extra es cero.
 
 ---
@@ -118,20 +118,20 @@ src/features/nodex/
 ├─ graph/                  # sigma + worker de layout + panel de ajustes
 ├─ tags/ templates/ search/
 └─ settings/               # tarjeta de NodeX dentro de Ajustes
-src/features/palette/      # paleta de comandos global de Dockly
+src/features/palette/      # paleta de comandos global de DockUI
 ```
 
 ---
 
 ## 4. Diseño
 
-NodeX usa el **sistema de diseño de Dockly** (tokens, componentes, tipografía Geist y temas oscuro y claro), así que todo se ve como un mismo producto. Su identidad propia está en el contenido, no en el marco.
+NodeX usa el **sistema de diseño de DockUI** (tokens, componentes, tipografía Geist y temas oscuro y claro), así que todo se ve como un mismo producto. Su identidad propia está en el contenido, no en el marco.
 
 ### 4.1 Identidad
 
 - **Nombre:** NodeX. **Eslogan:** Connect your knowledge.
 - **Icono:** una "X" formada por dos aristas que se cruzan en un nodo central, con nodos en los extremos. Aparece en la barra lateral, en Ajustes → Extensiones y en las notas vinculadas a recursos Docker.
-- **Color del conocimiento:** el acento de la interfaz sigue siendo el violeta de Dockly. Enlaces, etiquetas y grafo usan un **verde azulado** (`#5eead4` en oscuro, `#0f766e` en claro), así se distingue lo que es conocimiento de lo que es operación.
+- **Color del conocimiento:** el acento de la interfaz sigue siendo el violeta de DockUI. Enlaces, etiquetas y grafo usan un **verde azulado** (`#5eead4` en oscuro, `#0f766e` en claro), así se distingue lo que es conocimiento de lo que es operación.
 
 ### 4.2 Tokens nuevos
 
@@ -150,15 +150,15 @@ NodeX usa el **sistema de diseño de Dockly** (tokens, componentes, tipografía 
 ### 4.3 Tipografía del editor
 
 - **Texto:** Geist 15–16 px, interlineado 1.7 y ancho máximo ~72 caracteres (configurable). **Código:** Geist Mono.
-- **Encabezados:** escala de 1.25 en peso medio. El editor tiene más aire que el resto de Dockly porque es para leer y escribir.
+- **Encabezados:** escala de 1.25 en peso medio. El editor tiene más aire que el resto de DockUI porque es para leer y escribir.
 
 ### 4.4 Layout
 
-En la barra lateral de Dockly aparece **un único elemento, "NodeX"**, cuando la extensión está activa. Dentro, el espacio NodeX tiene su propia navegación:
+En la barra lateral de DockUI aparece **un único elemento, "NodeX"**, cuando la extensión está activa. Dentro, el espacio NodeX tiene su propia navegación:
 
 ```
 ┌────────┬─────┬─────────────┬────────────────────────────────────┬───────────┐
-│ Dockly │ ⌂   │ Explorer    │ [nota 1] [nota 2] [+]               │ Contexto  │
+│ DockUI │ ⌂   │ Explorer    │ [nota 1] [nota 2] [+]               │ Contexto  │
 │ sidebar│ ⎇   │ (árbol)     │                                    │ · Índice  │
 │        │ ◉   │             │  Editor / Lectura                  │ · Enlaces │
 │ ·NodeX │ #   │             │                                    │   entrantes│
@@ -167,7 +167,7 @@ En la barra lateral de Dockly aparece **un único elemento, "NodeX"**, cuando la
 └────────┴─────┴─────────────┴────────────────────────────────────┴───────────┘
 ```
 
-- **Barra de iconos interna:** Inicio, Explorer, Grafo, Etiquetas, Plantillas y Búsqueda. Los ajustes de NodeX están en Ajustes de Dockly.
+- **Barra de iconos interna:** Inicio, Explorer, Grafo, Etiquetas, Plantillas y Búsqueda. Los ajustes de NodeX están en Ajustes de DockUI.
 - **Panel derecho de contexto** plegable, con tabla de contenidos, **enlaces entrantes**, grafo local en miniatura, etiquetas y el **recurso Docker vinculado** (con su estado en directo).
 - **Movimiento:** 120–180 ms con `ease-out`, respetando `prefers-reduced-motion`. El grafo solo se anima mientras se estabiliza o mientras interactúas.
 
@@ -177,7 +177,7 @@ En la barra lateral de Dockly aparece **un único elemento, "NodeX"**, cuando la
 
 ### 5.1 El vault
 
-- **Vault:** una carpeta elegida por el usuario. Por defecto `Documentos\NodeX`, que se crea con una nota de bienvenida. Su ruta se guarda en el `settings.json` de Dockly.
+- **Vault:** una carpeta elegida por el usuario. Por defecto `Documentos\NodeX`, que se crea con una nota de bienvenida. Su ruta se guarda en el `settings.json` de DockUI.
 - **Notas:** `nombre.md` en UTF-8. El nombre del archivo es el título.
 - **Frontmatter YAML opcional.** Solo se escribe si el usuario lo usa o si lo necesita una función:
   ```yaml
@@ -256,7 +256,7 @@ note_fts USING fts5(title, body, tags, code, tokenize='unicode61 remove_diacriti
 - **Búsqueda (`Ctrl+Shift+F`):** títulos, contenido, etiquetas, nombres de archivo y bloques de código.
   - Filtros como `tag:docker`, `path:proyectos/`, `in:code` o `"frase exacta"`.
   - Fragmentos con la coincidencia resaltada y navegación con ↑/↓/Enter.
-- **Paleta de comandos global de Dockly (`Ctrl+K`):** buscar notas, nueva nota, abrir el grafo y cambiar de sección o de tema. Con la integración también ejecuta acciones de Docker ("reiniciar web", "logs de ollama"). Todas las acciones se registran en un **único registro de comandos**, del que salen la paleta, los atajos y los menús, sin duplicar código.
+- **Paleta de comandos global de DockUI (`Ctrl+K`):** buscar notas, nueva nota, abrir el grafo y cambiar de sección o de tema. Con la integración también ejecuta acciones de Docker ("reiniciar web", "logs de ollama"). Todas las acciones se registran en un **único registro de comandos**, del que salen la paleta, los atajos y los menús, sin duplicar código.
 - **Plantillas:** archivos `.md` en `Templates/` dentro del vault, editables como cualquier nota.
   - Variables: `{{title}}`, `{{date}}`, `{{time}}`, `{{cursor}}` y, en las de Docker, `{{container}}`, `{{image}}`, `{{ports}}`, `{{volumes}}`…, que se rellenan con datos reales del recurso.
   - Plantillas iniciales (se crean si el usuario lo acepta): Docker, Contenedor, Imagen, Volumen, Red, Servidor, Máquina virtual, Linux, Windows Server, Redes informáticas, Programación, Proyecto, Configuración, Comando e Incidencia técnica.
@@ -267,7 +267,7 @@ note_fts USING fts5(title, body, tags, code, tokenize='unicode61 remove_diacriti
 
 Al ser la misma app, la integración es directa:
 
-- **Botón "Documentación"** en contenedores, imágenes, volúmenes, redes y proyectos compose de Dockly.
+- **Botón "Documentación"** en contenedores, imágenes, volúmenes, redes y proyectos compose de DockUI.
   - Si ya hay una nota vinculada, la abre.
   - Si no, crea una con la plantilla correspondiente **rellenada con datos reales** (imagen, puertos, volúmenes, variables sin valores secretos, redes) y la vincula.
 - **Vinculación** mediante el frontmatter `docker:`, indexado en `docker_refs`. Se puede vincular a mano escribiendo `/docker` en el editor.
@@ -282,7 +282,7 @@ Al ser la misma app, la integración es directa:
 ## 10. Seguridad
 
 - Las rutas de la UI se normalizan y se rechaza cualquier ruta fuera del vault (`..`, enlaces simbólicos o rutas absolutas).
-- El HTML de la vista previa se sanea: sin `<script>`, `on*=` ni `javascript:`. La CSP de Dockly se mantiene. Las imágenes externas en notas son opcionales y se pueden desactivar.
+- El HTML de la vista previa se sanea: sin `<script>`, `on*=` ni `javascript:`. La CSP de DockUI se mantiene. Las imágenes externas en notas son opcionales y se pueden desactivar.
 - Los enlaces externos se abren en el navegador del sistema, nunca dentro de la app.
 - Borrar manda a la Papelera, y las operaciones destructivas piden confirmación.
 
@@ -298,8 +298,8 @@ Al ser la misma app, la integración es directa:
 | **4** | `[[enlaces]]` con autocompletado, encabezados, enlaces rotos, enlaces entrantes, etiquetas y renombrado con actualización de enlaces | Tests de parseo y resolución, más una prueba en un vault real |
 | **5** | Grafo global y local, filtros, personalización y rendimiento | 5 000 notas sintéticas: fluido y sin CPU en reposo |
 | **6** | Búsqueda global, plantillas, paleta de comandos global, pestañas completas y atajos | Búsqueda en menos de 50 ms con 5 000 notas |
-| **7** | Integración con Docker: botón Documentación, plantillas rellenadas, vinculación, estado en directo, recursos en el grafo y guardar configuración | Documentar un contenedor real (ollama) desde Dockly y navegar entre nota y contenedor |
-| **8** | Revisión, rendimiento, persistencia y copias; Dockly 1.1.0 con NodeX e instalador NSIS | Instalación limpia y vault conservado al actualizar |
+| **7** | Integración con Docker: botón Documentación, plantillas rellenadas, vinculación, estado en directo, recursos en el grafo y guardar configuración | Documentar un contenedor real (ollama) desde DockUI y navegar entre nota y contenedor |
+| **8** | Revisión, rendimiento, persistencia y copias; DockUI 1.1.0 con NodeX e instalador NSIS | Instalación limpia y vault conservado al actualizar |
 
 Al final de cada fase: resumen, archivos, pruebas y problemas pendientes, **y no avanzo sin tu validación**.
 
@@ -313,5 +313,5 @@ Al final de cada fase: resumen, archivos, pruebas y problemas pendientes, **y no
 | Vaults grandes (10 000+ notas) | Indexado incremental por hash, índice en disco y grafo en WebGL con layout en worker. |
 | Ediciones externas simultáneas | Watcher con detección de conflictos; nunca se sobrescribe en silencio. |
 | OneDrive o Dropbox (archivos bloqueados o temporales) | Reintentos en la escritura atómica; se ignoran `*.tmp` y los archivos ocultos del proveedor. |
-| Dockly crece demasiado | Todo NodeX se carga bajo demanda y su backend solo arranca con la extensión activada. Se medirá el arranque y la RAM antes y después. |
+| DockUI crece demasiado | Todo NodeX se carga bajo demanda y su backend solo arranca con la extensión activada. Se medirá el arranque y la RAM antes y después. |
 | Perder trabajo al hacer cambios grandes | Antes de la Fase 2, convertir la carpeta en un repositorio git (lo necesitarás igualmente para GitHub). |

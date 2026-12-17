@@ -45,6 +45,6 @@
     },
     "publisher": "NodeX",
     "copyright": "© 2026 NodeX",
-    "longDescription": "NodeX es un espacio de conocimiento local: notas Markdown en una carpeta tuya, conectado con Dockly y con Claude."
+    "longDescription": "NodeX es un espacio de conocimiento local: notas Markdown en una carpeta tuya, conectado con DockUI y con Claude."
   }
 }

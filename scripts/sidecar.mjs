@@ -1,8 +1,8 @@
-// Prepara nodex-mcp para meterlo en los instaladores de Dockly y NodeX.
+// Prepara nodex-mcp para meterlo en los instaladores de DockUI y NodeX.
 //
 // Tauri copia los «externalBin» junto al ejecutable de la app quitándoles el
 // sufijo de plataforma, así que en la instalación queda `nodex-mcp.exe` al
-// lado de `dockly.exe` / `nodex.exe`: justo donde lo busca «Conectar con Claude».
+// lado de `dockui.exe` / `nodex.exe`: justo donde lo busca «Conectar con Claude».
 //
 // Solo se usa al empaquetar (`npm run bundle` / `npm run nodex:bundle`), con
 // `tauri.bundle.json`: el desarrollo y los tests no necesitan este archivo.

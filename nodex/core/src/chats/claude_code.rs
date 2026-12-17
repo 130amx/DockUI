@@ -333,7 +333,7 @@ mod tests {
     use super::*;
 
     const SAMPLE: &str = r#"{"type":"queue-operation","operation":"enqueue"}
-{"type":"user","isSidechain":false,"cwd":"C:\\Users\\a\\Desktop\\Dockly","timestamp":"2026-12-11T10:00:00Z","message":{"role":"user","content":[{"type":"text","text":"<system-reminder>secreto: a@b.c</system-reminder>Haz la fase 2"}]}}
+{"type":"user","isSidechain":false,"cwd":"C:\\Users\\a\\Desktop\\DockUI","timestamp":"2026-12-11T10:00:00Z","message":{"role":"user","content":[{"type":"text","text":"<system-reminder>secreto: a@b.c</system-reminder>Haz la fase 2"}]}}
 {"type":"assistant","isSidechain":false,"timestamp":"2026-12-11T10:00:05Z","message":{"model":"claude-opus-5-5","content":[{"type":"thinking","thinking":"privado"},{"type":"text","text":"Voy."}]}}
 {"type":"assistant","isSidechain":false,"timestamp":"2026-12-11T10:00:06Z","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"cargo test","description":"Run tests"}}]}}
 {"type":"assistant","isSidechain":false,"timestamp":"2026-12-11T10:00:07Z","message":{"content":[{"type":"tool_use","name":"mcp__x__Read","input":{"file_path":"a.rs"}}]}}
@@ -348,7 +348,7 @@ línea rota {"#;
     fn parses_a_session() {
         let c = parse("abc", SAMPLE).unwrap();
         assert_eq!(c.title, "Fase 2 de NodeX");
-        assert_eq!(c.project.as_deref(), Some("Dockly"));
+        assert_eq!(c.project.as_deref(), Some("DockUI"));
         assert_eq!(c.model.as_deref(), Some("claude-opus-5-5"));
         assert_eq!(c.messages.len(), 3, "{:#?}", c.messages);
         assert_eq!(c.messages[0].text, "Haz la fase 2");
@@ -373,7 +373,7 @@ línea rota {"#;
     #[test]
     fn syncs_incrementally() {
         let tmp = tempfile::tempdir().unwrap();
-        let src = tmp.path().join("projects/C--x-Dockly");
+        let src = tmp.path().join("projects/C--x-DockUI");
         std::fs::create_dir_all(&src).unwrap();
         let f = src.join("abc.jsonl");
         std::fs::write(&f, SAMPLE).unwrap();

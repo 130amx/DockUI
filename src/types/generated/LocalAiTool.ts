@@ -24,7 +24,7 @@ models: number | null,
  */
 detail: string | null, 
 /**
- * Sus modelos aparecen en el Chat de Dockly.
+ * Sus modelos aparecen en el Chat de DockUI.
  */
 inDockly: boolean, 
 /**

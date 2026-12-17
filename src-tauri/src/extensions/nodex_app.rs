@@ -1,7 +1,7 @@
 //! La app NodeX instalada en el equipo.
 //!
-//! El apartado NodeX de Dockly solo está disponible si NodeX está instalado:
-//! Dockly muestra tus notas, pero NodeX es la app dueña de ellas. Aquí se
+//! El apartado NodeX de DockUI solo está disponible si NodeX está instalado:
+//! DockUI muestra tus notas, pero NodeX es la app dueña de ellas. Aquí se
 //! detecta la instalación y se abre NodeX (en una nota concreta, si se pide).
 
 use std::path::{Path, PathBuf};
@@ -23,7 +23,7 @@ pub struct NodexApp {
     pub path: Option<String>,
 }
 
-/// Busca `nodex.exe` donde lo deja su instalador o junto a Dockly.
+/// Busca `nodex.exe` donde lo deja su instalador o junto a DockUI.
 pub fn detect() -> NodexApp {
     let found = candidates().into_iter().find(|p| p.is_file());
     NodexApp { installed: found.is_some(), path: found.map(|p| p.display().to_string()) }
@@ -44,7 +44,7 @@ fn candidates() -> Vec<PathBuf> {
             out.push(Path::new(&base).join(sub).join(EXE));
         }
     }
-    // 3. Junto a Dockly (versión portable o desarrollo).
+    // 3. Junto a DockUI (versión portable o desarrollo).
     if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
         out.push(dir.join(EXE));
     }

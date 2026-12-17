@@ -120,7 +120,7 @@ function OpenNote({ disk }: { disk: NoteContent }) {
     timer.current = window.setTimeout(() => void save(), SAVE_DELAY);
   };
 
-  // Cambios en disco hechos por otro (NodeX en otra ventana, Dockly, Claude, un editor externo).
+  // Cambios en disco hechos por otro (NodeX en otra ventana, DockUI, Claude, un editor externo).
   useEffect(() => {
     if (disk.modified === saved.current.modified) return;
     if (disk.content === saved.current.content) {

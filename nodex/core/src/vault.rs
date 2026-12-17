@@ -267,7 +267,7 @@ impl Nodex {
         crate::chats::claude_code::sync(&self.root()?)
     }
 
-    /// Lo que se hace solo mientras NodeX (o Dockly con NodeX) está abierto:
+    /// Lo que se hace solo mientras NodeX (o DockUI con NodeX) está abierto:
     /// traer las conversaciones nuevas de Claude Code (si ya se conectó alguna
     /// vez) e importar las exportaciones de claude.ai que aparezcan en Descargas.
     pub fn auto_sync(&self) -> AppResult<crate::chats::AutoSyncReport> {

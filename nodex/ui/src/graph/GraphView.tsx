@@ -400,7 +400,7 @@ function clusterOf(view: { nodes: GraphNode[]; links: GraphData["links"] }): Map
       ? "claude-code"
       : p.startsWith("chats/claude/claude.ai")
         ? "claude-ai"
-        : p.startsWith("chats/dockly")
+        : p.startsWith("chats/dockui") || p.startsWith("chats/dockly")
           ? "dockly"
           : null;
     if (c) out.set(n.id, c);

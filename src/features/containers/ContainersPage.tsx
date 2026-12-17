@@ -138,7 +138,7 @@ export function ContainersPage() {
             <EmptyState
               icon={<Box size={18} />}
               title="Todavía no hay contenedores"
-              description="Crea uno a partir de una imagen; si no la tienes, Dockly la descarga."
+              description="Crea uno a partir de una imagen; si no la tienes, DockUI la descarga."
               action={
                 <Button icon={<Plus size={14} />} onClick={() => setCreating(true)}>
                   Nuevo contenedor

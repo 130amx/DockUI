@@ -33,7 +33,7 @@ fn t(tema: &str, palabras: &[&str]) -> Topic {
 pub fn defaults() -> Vec<Topic> {
     vec![
         t("Docker", &["docker", "dockerfile", "docker compose", "contenedor", "contenedores"]),
-        t("Dockly", &["dockly"]),
+        t("DockUI", &["dockui", "dockly"]),
         t("NodeX", &["nodex", "vault"]),
         t("IA local", &["ollama", "gguf", "hugging face", "huggingface", "llama.cpp", "qwen", "modelo local"]),
         t("Spotify", &["spotify", "spotipy", "playlist", "playlists"]),
@@ -60,6 +60,25 @@ pub fn defaults() -> Vec<Topic> {
         t("Estudios", &["examen", "apuntes", "rubrica", "temario"]),
         t("Videojuegos", &["steam", "epic games", "videojuego", "videojuegos"]),
     ]
+}
+
+/// Renombra un tema de `.nodex/temas.json` (y le añade una palabra clave).
+/// Si ya existe uno con el nombre nuevo, no toca nada. Devuelve si cambió.
+pub fn rename_topic(root: &Path, from: &str, to: &str, keyword: &str) -> bool {
+    let path = root.join(META_DIR).join(FILE);
+    let Ok(s) = std::fs::read_to_string(&path) else { return false };
+    let Ok(mut list) = serde_json::from_str::<Vec<Topic>>(&s) else { return false };
+    if list.iter().any(|t| t.tema == to) {
+        return false;
+    }
+    let Some(t) = list.iter_mut().find(|t| t.tema == from) else { return false };
+    t.tema = to.to_string();
+    if !t.palabras.iter().any(|p| p == keyword) {
+        t.palabras.insert(0, keyword.to_string());
+    }
+    serde_json::to_string_pretty(&list)
+        .ok()
+        .is_some_and(|s| crate::fs::write_atomic(&path, s.as_bytes()).is_ok())
 }
 
 /// Lee `.nodex/temas.json` (y lo crea con los temas de partida si no existe).

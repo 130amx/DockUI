@@ -3,6 +3,6 @@
 target-dir = "src-tauri/target"
 
 [env]
-# Destino de los tipos TypeScript generados por ts-rs (Dockly).
+# Destino de los tipos TypeScript generados por ts-rs (DockUI).
 # Los de NodeX se redirigen a nodex/ui con `export_to`.
 TS_RS_EXPORT_DIR = { value = "src/types/generated", relative = true }

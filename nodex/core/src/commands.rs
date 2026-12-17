@@ -1,4 +1,4 @@
-//! Comandos IPC de NodeX, compartidos por la app NodeX y por Dockly: las dos
+//! Comandos IPC de NodeX, compartidos por la app NodeX y por DockUI: las dos
 //! llaman a [`setup`] y añaden estos comandos a su `generate_handler!`.
 //! Las operaciones de archivos van a un hilo de bloqueo para no frenar la interfaz.
 
@@ -163,7 +163,7 @@ pub async fn nodex_search(nodex: State<'_, Arc<Nodex>>, query: String, limit: Op
 }
 
 /// Notas relacionadas con una pregunta, con su fragmento relevante: el Chat
-/// de Dockly se las pasa al modelo local antes de responder. `exclude_chat`
+/// de DockUI se las pasa al modelo local antes de responder. `exclude_chat`
 /// es el id de la conversación actual (para no citarse a sí misma).
 #[tauri::command]
 pub async fn nodex_related(
@@ -186,7 +186,7 @@ fn claude_paths() -> AppResult<ClaudePaths> {
     ClaudePaths::user().ok_or_else(|| AppError::NotFound("No se encuentra la carpeta de usuario".into()))
 }
 
-/// `nodex-mcp` va junto al ejecutable de la app (NodeX o Dockly).
+/// `nodex-mcp` va junto al ejecutable de la app (NodeX o DockUI).
 fn mcp_source() -> Option<std::path::PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let name = if cfg!(windows) { "nodex-mcp.exe" } else { "nodex-mcp" };

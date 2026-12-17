@@ -10,7 +10,7 @@ import { useNodexStatus, useOpenVault } from "../hooks";
 import { useNodexUi, type NodexTheme } from "../store";
 import type { NodexSettings } from "../types";
 
-/** Ajustes de NodeX. Los de las carpetas se comparten con Dockly y nodex-mcp. */
+/** Ajustes de NodeX. Los de las carpetas se comparten con DockUI y nodex-mcp. */
 export function SettingsView() {
   const status = useNodexStatus();
   const vault = useOpenVault();

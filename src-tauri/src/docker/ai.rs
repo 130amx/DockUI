@@ -8,7 +8,7 @@
 //!
 //! Seguridad: la interfaz solo envía el `id` de un modelo detectado; la URL la
 //! resuelve el backend desde su propia caché, así que la interfaz nunca puede
-//! hacer que Dockly llame a una dirección arbitraria.
+//! hacer que DockUI llame a una dirección arbitraria.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -286,7 +286,7 @@ impl AiService {
             .ok_or_else(|| AppError::NotFound("El modelo ya no está disponible".into()))?;
         if !matches!(model.source, AiSource::Ollama) {
             return Err(AppError::InvalidInput(
-                "Solo se pueden borrar desde Dockly los modelos de Ollama".into(),
+                "Solo se pueden borrar desde DockUI los modelos de Ollama".into(),
             ));
         }
         let resp = self

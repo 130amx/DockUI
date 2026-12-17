@@ -40,9 +40,9 @@ pub struct EngineStatus {
     /// Detalle técnico del último error, si lo hay.
     pub message: Option<String>,
     pub info: Option<EngineInfo>,
-    /// Docker Desktop está instalado y se puede lanzar desde Dockly.
+    /// Docker Desktop está instalado y se puede lanzar desde DockUI.
     pub docker_desktop_available: bool,
-    /// Dockly ha abierto Docker Desktop y está esperando a que el Engine responda.
+    /// DockUI ha abierto Docker Desktop y está esperando a que el Engine responda.
     pub launching: bool,
 }
 
@@ -159,7 +159,7 @@ pub struct DockerDesktopInfo {
     pub download_size: Option<u64>,
     /// Hay una versión más nueva que la instalada.
     pub update_available: bool,
-    /// Dockly puede instalarlo por ti (Windows de 64 bits).
+    /// DockUI puede instalarlo por ti (Windows de 64 bits).
     pub can_install: bool,
 }
 

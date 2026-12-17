@@ -3,8 +3,8 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath, URL } from "node:url";
 
-// App NodeX. Comparte con Dockly la interfaz de NodeX (@nodex) y el kit de
-// componentes y estilos (@ → src de Dockly), así las dos se ven y funcionan igual.
+// App NodeX. Comparte con DockUI la interfaz de NodeX (@nodex) y el kit de
+// componentes y estilos (@ → src de DockUI), así las dos se ven y funcionan igual.
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
 export default defineConfig({

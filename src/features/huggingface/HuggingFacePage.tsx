@@ -305,7 +305,7 @@ function QuantRow({
   );
 }
 
-/** Una fila de descarga (de Dockly o del contenedor). */
+/** Una fila de descarga (de DockUI o del contenedor). */
 function DownloadRow({
   name,
   state,
@@ -343,7 +343,7 @@ function DownloadRow({
 }
 
 /**
- * Descargas en curso: las que lanza Dockly y las que hace el contenedor por su
+ * Descargas en curso: las que lanza DockUI y las que hace el contenedor por su
  * cuenta (p. ej. `ollama pull` desde una terminal), que se consultan cada 2 s.
  */
 function Downloads({ container, onFinished }: { container: string | undefined; onFinished: () => void }) {
@@ -391,13 +391,13 @@ function Downloads({ container, onFinished }: { container: string | undefined; o
       : "Preparando…";
 
   // Las descargas externas: por nombre si se lanzaron con `ollama pull`; si no, una genérica
-  // (salvo que la esté haciendo Dockly, que ya sale arriba con su nombre).
+  // (salvo que la esté haciendo DockUI, que ya sale arriba con su nombre).
   const externalRows: { name: string; note: string }[] = !ext
     ? []
     : ext.cliModels.length > 0
       ? ext.cliModels.map((m) => ({ name: m, note: "desde una terminal" }))
       : ext.total > 0 && !ownRunning
-        ? [{ name: "Descarga sin nombre", note: "iniciada fuera de Dockly" }]
+        ? [{ name: "Descarga sin nombre", note: "iniciada fuera de DockUI" }]
         : [];
 
   const empty = items.length === 0 && externalRows.length === 0;
@@ -543,7 +543,7 @@ function NoOllama({ issue }: { issue: string | null }) {
       description={
         issue
           ? `${issue}. Recréalo publicando el puerto 11434 para poder descargar modelos.`
-          : "Los modelos de Hugging Face se descargan y ejecutan en Ollama. Dockly puede crearlo por ti (imagen oficial ollama/ollama, puerto 11434 y un volumen para los modelos)."
+          : "Los modelos de Hugging Face se descargan y ejecutan en Ollama. DockUI puede crearlo por ti (imagen oficial ollama/ollama, puerto 11434 y un volumen para los modelos)."
       }
       action={
         !issue && (

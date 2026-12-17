@@ -1,6 +1,6 @@
 //! Configuración común de NodeX: `%APPDATA%\NodeX\config.json`.
 //!
-//! La comparten la app NodeX, Dockly y `nodex-mcp`, así todas abren el mismo
+//! La comparten la app NodeX, DockUI y `nodex-mcp`, así todas abren el mismo
 //! vault. Cada lectura comprueba la fecha del archivo: si otra app cambió el
 //! vault, se nota en la siguiente operación sin reiniciar nada.
 

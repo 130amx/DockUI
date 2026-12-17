@@ -6,7 +6,7 @@ import { useNodexApp } from "./store";
 
 /**
  * El apartado NodeX solo funciona si la app NodeX está instalada: NodeX es la
- * dueña de tus notas y Dockly solo las muestra. Si no lo está, se explica cómo
+ * dueña de tus notas y DockUI solo las muestra. Si no lo está, se explica cómo
  * conseguirla en vez de mostrar el apartado.
  */
 export function NodexGate() {
@@ -37,8 +37,8 @@ export function NodexMissing() {
         </span>
         <h1 className="mt-4 text-lg font-semibold tracking-tight">NodeX no está instalado</h1>
         <p className="mt-2 text-sm leading-relaxed text-fg-muted">
-          NodeX es la app de notas que acompaña a Dockly: tus notas en Markdown, el grafo y el historial de tus chats con Claude y con Dockly. Este
-          apartado muestra tus notas de NodeX dentro de Dockly, así que necesita tenerlo instalado.
+          NodeX es la app de notas que acompaña a DockUI: tus notas en Markdown, el grafo y el historial de tus chats con Claude y con DockUI. Este
+          apartado muestra tus notas de NodeX dentro de DockUI, así que necesita tenerlo instalado.
         </p>
         <p className="mt-3 text-xs text-fg-faint">Descárgalo e instálalo; al volver aquí se detecta solo.</p>
         <div className="mt-5 flex gap-2">

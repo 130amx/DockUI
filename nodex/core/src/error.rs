@@ -1,5 +1,5 @@
 //! Error de NodeX, serializado hacia el frontend como `{ kind, message }`
-//! (el mismo formato que usa Dockly, así la interfaz los trata igual).
+//! (el mismo formato que usa DockUI, así la interfaz los trata igual).
 
 use serde::Serialize;
 

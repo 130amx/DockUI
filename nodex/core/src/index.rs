@@ -2,7 +2,7 @@
 //!
 //! Vive en `.nodex/index.db` y es solo una caché: los `.md` son la verdad y
 //! el índice se pone al día comparando fecha y tamaño de cada nota, así que
-//! se puede borrar sin perder nada. Varios procesos (NodeX, Dockly, el hook
+//! se puede borrar sin perder nada. Varios procesos (NodeX, DockUI, el hook
 //! de Claude) pueden usarlo a la vez gracias al modo WAL.
 
 use std::collections::{HashMap, HashSet};
@@ -202,7 +202,7 @@ impl Index {
 
     /// Notas relacionadas con `text` y un fragmento de cada una, listas para
     /// dárselas a un modelo que no puede leerlas por su cuenta (el Chat de
-    /// Dockly con modelos locales). El fragmento empieza cerca de la primera
+    /// DockUI con modelos locales). El fragmento empieza cerca de la primera
     /// palabra de la pregunta que aparece en la nota.
     pub fn context(
         &self,

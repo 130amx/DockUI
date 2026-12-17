@@ -1,4 +1,4 @@
-"""Genera las imágenes de los instaladores (NSIS) de Dockly y NodeX.
+"""Genera las imágenes de los instaladores (NSIS) de DockUI y NodeX.
 
 - sidebar.bmp (164×314): panel izquierdo de las páginas de bienvenida y final.
 - header.bmp (150×57): esquina de la cabecera blanca de las demás páginas.
@@ -15,7 +15,7 @@ FONTS = Path("C:/Windows/Fonts")
 
 APPS = [
     {
-        "name": "Dockly",
+        "name": "DockUI",
         "tagline": ["Docker, sin", "complicaciones."],
         "accent": (139, 124, 246),  # #8B7CF6
         "icon": ROOT / "src-tauri/icons/icon.png",
@@ -23,7 +23,7 @@ APPS = [
     },
     {
         "name": "NodeX",
-        "tagline": ["Tus notas, conectadas", "con Claude y Dockly."],
+        "tagline": ["Tus notas, conectadas", "con Claude y DockUI."],
         "accent": (94, 234, 212),  # #5EEAD4
         "icon": ROOT / "nodex/app/src-tauri/icons/icon.png",
         "out": ROOT / "nodex/app/src-tauri/installer",

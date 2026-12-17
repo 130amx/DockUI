@@ -21,6 +21,6 @@ downloadSize: number | null,
  */
 updateAvailable: boolean, 
 /**
- * Dockly puede instalarlo por ti (Windows de 64 bits).
+ * DockUI puede instalarlo por ti (Windows de 64 bits).
  */
 canInstall: boolean, };

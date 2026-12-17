@@ -1,5 +1,5 @@
 //! Vigila el vault y avisa cuando cambian archivos, se hagan desde NodeX, desde
-//! Dockly, desde Claude o desde cualquier otro programa.
+//! DockUI, desde Claude o desde cualquier otro programa.
 //!
 //! Los eventos se agrupan (250 ms) para que guardar un archivo, que en disco son
 //! varias operaciones, produzca un solo aviso. Si cambia el vault configurado,

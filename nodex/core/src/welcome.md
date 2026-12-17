@@ -2,7 +2,7 @@
 
 > **Connect your knowledge.**
 
-NodeX es el espacio de conocimiento de Dockly: aquí documentas tus proyectos, servidores, contenedores y todo lo que quieras recordar.
+NodeX es el espacio de conocimiento de DockUI: aquí documentas tus proyectos, servidores, contenedores y todo lo que quieras recordar.
 
 ## Tus notas son tuyas
 

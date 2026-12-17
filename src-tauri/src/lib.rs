@@ -1,4 +1,4 @@
-//! Dockly — backend.
+//! DockUI — backend.
 //!
 //! Capas: `commands` (frontera IPC) → `docker` (dominio sobre bollard) → Docker Engine.
 
@@ -15,7 +15,7 @@ use settings::SettingsStore;
 use nodex_core::{commands as nodex, Nodex};
 use tauri::Manager;
 
-/// NodeX con la configuración común (`%APPDATA%\NodeX`). Si Dockly tenía un
+/// NodeX con la configuración común (`%APPDATA%\NodeX`). Si DockUI tenía un
 /// vault de antes de separar NodeX y la configuración común aún no tiene
 /// ninguno, se traslada para que el usuario no tenga que elegirlo otra vez.
 fn nodex_vault(settings: &SettingsStore) -> std::sync::Arc<Nodex> {
@@ -139,5 +139,5 @@ pub fn run() {
             commands::terminal::cli_run,
         ])
         .run(tauri::generate_context!())
-        .expect("error al iniciar Dockly");
+        .expect("error al iniciar DockUI");
 }

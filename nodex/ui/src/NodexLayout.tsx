@@ -121,7 +121,7 @@ function RailLink({ to, end, label, icon }: { to: string; end?: boolean; label: 
   );
 }
 
-/** Solo dentro de Dockly: abre la nota actual (o NodeX) en la app NodeX. */
+/** Solo dentro de DockUI: abre la nota actual (o NodeX) en la app NodeX. */
 function OpenInAppButton() {
   const { pathname, search } = useLocation();
   const openInApp = nodexHost().openInApp;

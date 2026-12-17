@@ -20,7 +20,7 @@ function summary(r: SyncReport): string {
   return parts.join(" · ") || "No había conversaciones";
 }
 
-/** Chats guardados como notas: Dockly por un lado y Claude por otro. */
+/** Chats guardados como notas: DockUI por un lado y Claude por otro. */
 export function ChatsView() {
   const qc = useQueryClient();
   const status = useQuery({ queryKey: nk.chats, queryFn: nodexApi.chatsStatus });
@@ -91,7 +91,7 @@ export function ChatsView() {
               </p>
             )}
             {st?.claudeCodeSynced != null && (
-              <p className="text-2xs text-fg-faint">Se actualiza solo cada minuto mientras NodeX o Dockly están abiertos.</p>
+              <p className="text-2xs text-fg-faint">Se actualiza solo cada minuto mientras NodeX o DockUI están abiertos.</p>
             )}
             <Button
               variant="primary"
@@ -151,10 +151,10 @@ export function ChatsView() {
       <Recent tree={tree.data} dir="Chats/Claude" />
 
       <h2 className="mt-10 mb-3 flex items-center gap-2 text-sm font-medium text-fg">
-        <Bot size={14} className="text-accent" /> Dockly
+        <Bot size={14} className="text-accent" /> DockUI
       </h2>
       <DocklyCard saved={st?.dockly ?? 0} onSaved={refresh} />
-      <Recent tree={tree.data} dir="Chats/Dockly" />
+      <Recent tree={tree.data} dir="Chats/DockUI" />
     </div>
   );
 }
@@ -165,7 +165,7 @@ function DocklyCard({ saved, onSaved }: { saved: number; onSaved: () => void }) 
   const importAll = useMutation({
     mutationFn: () => nodexApi.saveDocklyChats(bridge?.chats() ?? []),
     onSuccess: (r) => {
-      toast.success("Chats de Dockly guardados", summary(r));
+      toast.success("Chats de DockUI guardados", summary(r));
       onSaved();
     },
     onError: (e: Error) => toast.error("No se pudieron guardar", e.message),
@@ -173,7 +173,7 @@ function DocklyCard({ saved, onSaved }: { saved: number; onSaved: () => void }) 
 
   return (
     <Card>
-      <CardHeader title="Chat de Dockly" description="Conversaciones con tus modelos locales (Ollama) desde el Chat de Dockly." />
+      <CardHeader title="Chat de DockUI" description="Conversaciones con tus modelos locales (Ollama) desde el Chat de DockUI." />
       <div className="space-y-3 px-4 pb-4">
         <p className="text-xs text-fg-muted">
           <b className="text-fg tabular">{saved}</b> {saved === 1 ? "conversación guardada" : "conversaciones guardadas"}
@@ -197,7 +197,7 @@ function DocklyCard({ saved, onSaved }: { saved: number; onSaved: () => void }) 
           </>
         ) : (
           <p className="text-2xs text-fg-faint">
-            Dockly guarda aquí sus conversaciones al terminar cada respuesta (se activa en Dockly → NodeX → Chats).
+            DockUI guarda aquí sus conversaciones al terminar cada respuesta (se activa en DockUI → NodeX → Chats).
           </p>
         )}
       </div>

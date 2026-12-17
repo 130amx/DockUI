@@ -16,7 +16,7 @@ import { under, useNodexUi } from "./store";
 const live = { refetchOnWindowFocus: true, staleTime: 2_000 } as const;
 
 /**
- * Escucha los cambios del vault (hechos desde NodeX, Dockly, Claude o
+ * Escucha los cambios del vault (hechos desde NodeX, DockUI, Claude o
  * cualquier otro programa) y refresca lo que dependa de ellos. Montar una vez.
  */
 export function useNodexLive() {

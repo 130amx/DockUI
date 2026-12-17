@@ -12,10 +12,10 @@ endpoint: string,
  */
 message: string | null, info: EngineInfo | null, 
 /**
- * Docker Desktop está instalado y se puede lanzar desde Dockly.
+ * Docker Desktop está instalado y se puede lanzar desde DockUI.
  */
 dockerDesktopAvailable: boolean, 
 /**
- * Dockly ha abierto Docker Desktop y está esperando a que el Engine responda.
+ * DockUI ha abierto Docker Desktop y está esperando a que el Engine responda.
  */
 launching: boolean, };

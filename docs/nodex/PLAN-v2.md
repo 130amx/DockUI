@@ -1,17 +1,17 @@
-# NodeX v2 — App propia, conectada con Dockly y con Claude
+# NodeX v2 — App propia, conectada con DockUI y con Claude
 
 > Sustituye el enfoque de la sección 0 de [ARCHITECTURE.md](ARCHITECTURE.md)
-> ("NodeX es una extensión de Dockly"). El resto de ese documento (diseño,
+> ("NodeX es una extensión de DockUI"). El resto de ese documento (diseño,
 > guardado fiable, índice, editor, grafo, seguridad) sigue vigente.
 
 ## 1. Qué cambia
 
 | Antes (Fase 2) | Ahora |
 | --- | --- |
-| NodeX vive dentro de Dockly | **NodeX es una app de escritorio propia** (`NodeX.exe`, instalador propio) |
-| Solo Dockly abre el vault | NodeX, Dockly y Claude abren **el mismo vault** a la vez |
-| — | Apartado **NodeX en Dockly** con vista completa (explorar, leer, editar, buscar) |
-| — | Sección **Chats**: `Dockly` (Chat con Ollama) y `Claude` (Claude Code + claude.ai) |
+| NodeX vive dentro de DockUI | **NodeX es una app de escritorio propia** (`NodeX.exe`, instalador propio) |
+| Solo DockUI abre el vault | NodeX, DockUI y Claude abren **el mismo vault** a la vez |
+| — | Apartado **NodeX en DockUI** con vista completa (explorar, leer, editar, buscar) |
+| — | Sección **Chats**: `DockUI` (Chat con Ollama) y `Claude` (Claude Code + claude.ai) |
 | — | **Conexión con Claude**: servidor MCP + consulta automática antes de cada respuesta |
 
 Lo ya hecho en la Fase 2 (vault, árbol, crear/renombrar/mover/borrar,
@@ -30,7 +30,7 @@ favoritos, Inicio) **no se tira**: se mueve a un núcleo compartido.
                     └───┬──────────┬───────────┬┘
           ┌─────────────┘          │           └──────────────┐
    ┌──────┴──────┐        ┌────────┴───────┐        ┌─────────┴─────────┐
-   │ NodeX app   │        │ Dockly         │        │ nodex-mcp (CLI)   │
+   │ NodeX app   │        │ DockUI         │        │ nodex-mcp (CLI)   │
    │ (Tauri)     │        │ apartado NodeX │        │ · servidor MCP    │
    └─────────────┘        └────────────────┘        │ · hook de Claude  │
                                                      └───────────────────┘
@@ -39,9 +39,9 @@ favoritos, Inicio) **no se tira**: se mueve a un núcleo compartido.
 
 - **Repositorio**: monorepo con un *workspace* de Cargo y de npm.
   ```
-  Dockly/
-  ├─ src-tauri/            Dockly (usa nodex-core)
-  ├─ src/                  Dockly frontend (usa nodex-ui)
+  DockUI/
+  ├─ src-tauri/            DockUI (usa nodex-core)
+  ├─ src/                  DockUI frontend (usa nodex-ui)
   ├─ nodex/
   │  ├─ core/              crate nodex-core
   │  ├─ app/               NodeX: src-tauri + src (usa nodex-core y nodex-ui)
@@ -54,7 +54,7 @@ favoritos, Inicio) **no se tira**: se mueve a un núcleo compartido.
 - **Varias apps a la vez**: los archivos son la verdad y se escriben de forma
   atómica; cada app vigila la carpeta (`notify`) y se refresca sola. El índice
   SQLite usa WAL, que admite varios procesos.
-- **Dockly sin NodeX instalado**: el apartado funciona igual (usa el núcleo
+- **DockUI sin NodeX instalado**: el apartado funciona igual (usa el núcleo
   directamente) y ofrece "Abrir en NodeX" solo si la app está instalada.
 
 ## 3. Chats
@@ -64,11 +64,11 @@ los puede leer:
 
 ```
 Chats/
-├─ Dockly/
+├─ DockUI/
 │  └─ 2026-12-12 Cómo configurar nginx.md
 └─ Claude/
    ├─ Claude Code/
-   │  └─ Dockly/2026-12-11 NodeX fase 2.md      ← una carpeta por proyecto
+   │  └─ DockUI/2026-12-11 NodeX fase 2.md      ← una carpeta por proyecto
    └─ claude.ai/
       └─ 2026-11-03 Ideas para el TFG.md
 ```
@@ -76,7 +76,7 @@ Chats/
 Cada nota lleva cabecera (`fuente`, `id`, `modelo`, `proyecto`, fechas) para
 poder actualizarla sin duplicar.
 
-- **Dockly**: cada conversación del Chat se guarda al terminar cada respuesta
+- **DockUI**: cada conversación del Chat se guarda al terminar cada respuesta
   (activable en Ajustes). Las ya existentes se pueden importar con un botón.
 - **Claude Code**: se leen los `.jsonl` de `%USERPROFILE%\.claude\projects`.
   Sincronización incremental (solo lo nuevo, por id de sesión y fecha) al abrir
@@ -110,11 +110,11 @@ Cada fase termina con pruebas y resumen, y espera tu validación.
 
 | Fase | Contenido |
 | --- | --- |
-| **A. Separación** | Workspace, `nodex-core` (mover lo de la Fase 2 + tests), `nodex-ui`, app NodeX funcionando con explorador e inicio, apartado NodeX de Dockly usando lo mismo, config de vault común, refresco al cambiar archivos |
+| **A. Separación** | Workspace, `nodex-core` (mover lo de la Fase 2 + tests), `nodex-ui`, app NodeX funcionando con explorador e inicio, apartado NodeX de DockUI usando lo mismo, config de vault común, refresco al cambiar archivos |
 | **B. Editor e índice** | Editor CodeMirror con guardado automático, índice SQLite FTS5, búsqueda global, `[[wikilinks]]`, `#etiquetas`, enlaces entrantes |
-| **C. Chats** | Sección Chats con Dockly y Claude; guardado del Chat de Dockly; sincronización de Claude Code; importación del ZIP de claude.ai |
+| **C. Chats** | Sección Chats con DockUI y Claude; guardado del Chat de DockUI; sincronización de Claude Code; importación del ZIP de claude.ai |
 | **D. Claude** | `nodex-mcp` (servidor + hook), instalación/desinstalación desde NodeX, prueba real conmigo en Claude Code |
-| **E. Resto** | Grafo, plantillas, paleta de comandos, ajustes, instaladores de NodeX y Dockly |
+| **E. Resto** | Grafo, plantillas, paleta de comandos, ajustes, instaladores de NodeX y DockUI |
 
 ## 6. Riesgos
 

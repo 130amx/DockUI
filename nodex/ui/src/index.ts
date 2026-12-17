@@ -1,4 +1,4 @@
-// Interfaz de NodeX, compartida por la app NodeX y por el apartado NodeX de Dockly.
+// Interfaz de NodeX, compartida por la app NodeX y por el apartado NodeX de DockUI.
 export { NodexLayout } from "./NodexLayout";
 export { NodexHome } from "./NodexHome";
 export { NoteView } from "./NoteView";

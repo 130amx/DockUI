@@ -1,4 +1,4 @@
-/** Marca de Dockly: una "D" formada por tres contenedores apilados (ver brand/logo.svg). */
+/** Marca de DockUI: una "D" formada por tres contenedores apilados (ver brand/logo.svg). */
 export function LogoMark({ size = 20 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden>

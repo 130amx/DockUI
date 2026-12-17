@@ -27,7 +27,7 @@ export function toDocklyChat(c: Conversation): DocklyChat {
 }
 
 /**
- * Guarda una conversación en NodeX (Chats/Dockly) al terminar cada respuesta,
+ * Guarda una conversación en NodeX (Chats/DockUI) al terminar cada respuesta,
  * si la extensión NodeX y el guardado automático están activos. Si no hay
  * carpeta de notas elegida no hace nada: el Chat funciona igual.
  */
@@ -44,7 +44,7 @@ export async function saveToNodex(c: Conversation | undefined) {
   }
 }
 
-/** Da acceso al apartado Chats de NodeX (dentro de Dockly) a las conversaciones. */
+/** Da acceso al apartado Chats de NodeX (dentro de DockUI) a las conversaciones. */
 export function registerChatBridge(getConversations: () => Conversation[]) {
   registerDocklyBridge({
     chats: () => getConversations().map(toDocklyChat).filter((c) => c.messages.length > 0),

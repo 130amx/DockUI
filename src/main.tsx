@@ -11,7 +11,7 @@ import { App } from "./app/App";
 // El Chat se carga al arrancar para que NodeX pueda importar sus conversaciones.
 import "@/features/chat/store";
 
-// El apartado NodeX vive en /nodex dentro de Dockly.
+// El apartado NodeX vive en /nodex dentro de DockUI.
 setNodexBase("/nodex");
 // Botón «Abrir en NodeX»: lleva la nota (o la app) a NodeX instalado.
 setNodexHost({ openInApp: (note) => openInNodex(note) });
