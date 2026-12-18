@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import Graph from "graphology";
 import Sigma, { DEFAULT_STYLES } from "sigma";
+import forceAtlas2 from "graphology-layout-forceatlas2";
 import FA2Layout from "graphology-layout-forceatlas2/worker";
 import { Locate, Minus, Plus, Settings2, Waypoints } from "lucide-react";
 import { EmptyState, IconButton, Spinner } from "@/components/ui";
@@ -166,6 +167,7 @@ export function GraphView() {
     return () => {
       ro.disconnect();
       mo.disconnect();
+      savePositions(graph.current, useGraphSettings.getState().separateSources);
       layout.current?.kill();
       layout.current = null;
       renderer.kill();
@@ -198,21 +200,14 @@ export function GraphView() {
     window.clearTimeout(stopTimer.current);
     if (g.order === 0) return;
     const st = useGraphSettings.getState();
-    layout.current = new FA2Layout(g, {
-      settings: {
-        gravity: st.centerForce,
-        scalingRatio: st.repelForce,
-        edgeWeightInfluence: st.linkForce,
-        barnesHutOptimize: g.order > 300,
-        // Más frenado: se asienta con suavidad en vez de vibrar.
-        slowDown: 2 + 2 * Math.log(Math.max(g.order, 1)),
-        adjustSizes: false,
-        // Mantiene cerca del centro las notas sueltas (si no, salen despedidas).
-        strongGravityMode: true,
-      },
-    });
+    layout.current = new FA2Layout(g, { settings: fa2Settings(g) });
     layout.current.start();
-    if (!st.animate) stopTimer.current = window.setTimeout(() => layout.current?.stop(), ms);
+    if (!st.animate) {
+      stopTimer.current = window.setTimeout(() => {
+        layout.current?.stop();
+        savePositions(g, st.separateSources);
+      }, ms);
+    }
   };
 
   // Volcar los datos filtrados en el grafo, conservando las posiciones.
@@ -220,6 +215,8 @@ export function GraphView() {
     const g = graph.current;
     const old = new Map<string, { x: number; y: number }>();
     g.forEachNode((id, a) => old.set(id, { x: a.x, y: a.y }));
+    // Al abrir el grafo: las posiciones de la última vez, para que aparezca quieto.
+    if (old.size === 0) for (const [id, p] of loadPositions(s.separateSources)) old.set(id, p);
     layout.current?.kill();
     layout.current = null;
     g.clear();
@@ -232,10 +229,8 @@ export function GraphView() {
     const spread = Math.sqrt(view.nodes.length + 1) * 12;
     const clusters = s.separateSources ? clusterOf(view) : new Map<string, Cluster>();
     // Al activar o quitar la separación se recolocan desde cero.
-    if (seeded.current !== s.separateSources) {
-      old.clear();
-      seeded.current = s.separateSources;
-    }
+    if (seeded.current !== null && seeded.current !== s.separateSources) old.clear();
+    seeded.current = s.separateSources;
     for (const n of view.nodes) {
       const c = clusters.get(n.id);
       const jitter = () => (Math.random() - 0.5) * spread * (c ? 0.5 : 1);
@@ -259,9 +254,25 @@ export function GraphView() {
         g.mergeEdge(l.source, l.target, { size: 0.6 * s.linkThickness, color: theme.current.edge, weight });
       }
     }
+    // Nodos sin posición: si son muchos, se calcula la colocación de golpe
+    // (sin animación); si son pocos, se ponen junto a un vecino. Así el grafo
+    // aparece ya quieto en vez de moverse unos segundos.
+    const fresh = view.nodes.filter((n) => !old.has(n.id) && g.hasNode(n.id)).map((n) => n.id);
+    if (fresh.length > 0 && fresh.length > g.order * 0.3) {
+      forceAtlas2.assign(g, { iterations: settleIterations(g.order), settings: { ...fa2Settings(g), slowDown: 1 } });
+    } else {
+      for (const id of fresh) {
+        const near = g.neighbors(id).find((m) => old.has(m));
+        if (!near) continue;
+        const p = old.get(near)!;
+        const d = spread * 0.05;
+        g.mergeNodeAttributes(id, { x: p.x + (Math.random() - 0.5) * d, y: p.y + (Math.random() - 0.5) * d });
+      }
+    }
     setEdges(g.size);
     sigma.current?.refresh();
-    runLayout(old.size ? 2500 : 5000);
+    if (fresh.length > 0) savePositions(g, s.separateSources);
+    if (s.animate) runLayout();
   }, [view]);
 
   // Grupos → colores.
@@ -286,11 +297,17 @@ export function GraphView() {
   // Fuerzas: al soltar el control se recoloca unos segundos y se para. Se
   // espera un poco para no reiniciar la simulación en cada paso del deslizador
   // (eso era lo que lo hacía dar tirones).
+  // Al abrir el grafo no se lanza: solo cuando cambias un valor.
+  const forcesKey = `${s.centerForce}|${s.repelForce}|${s.linkForce}|${s.animate}`;
+  const appliedForces = useRef(forcesKey);
   useEffect(() => {
-    if (!sigma.current) return;
-    const t = window.setTimeout(() => runLayout(3000), 250);
+    if (!sigma.current || appliedForces.current === forcesKey) return;
+    const t = window.setTimeout(() => {
+      appliedForces.current = forcesKey;
+      runLayout(3000);
+    }, 250);
     return () => window.clearTimeout(t);
-  }, [s.centerForce, s.repelForce, s.linkForce, s.animate]);
+  }, [forcesKey]);
 
   // Buscador: atenúa lo que no coincide.
   useEffect(() => {
@@ -377,6 +394,57 @@ function nodeRadius(degree: number): number {
 type Cluster = "claude-ai" | "claude-code" | "dockly";
 
 /** Dónde empieza cada zona (en unidades de la dispersión inicial). */
+/** Ajustes de las fuerzas, con los valores del panel. */
+function fa2Settings(g: Graph<NodeAttrs>) {
+  const st = useGraphSettings.getState();
+  return {
+    gravity: st.centerForce,
+    scalingRatio: st.repelForce,
+    edgeWeightInfluence: st.linkForce,
+    barnesHutOptimize: g.order > 300,
+    // Más frenado: se asienta con suavidad en vez de vibrar.
+    slowDown: 2 + 2 * Math.log(Math.max(g.order, 1)),
+    adjustSizes: false,
+    // Mantiene cerca del centro las notas sueltas (si no, salen despedidas).
+    strongGravityMode: true,
+  };
+}
+
+/** Pasos para asentar el grafo de golpe: menos cuanto más grande. */
+const settleIterations = (n: number) => (n <= 600 ? 400 : n <= 2000 ? 150 : 40);
+
+// Posiciones de la última vez (también entre sesiones), por nota.
+const POS_KEY = "nodex-graph-positions";
+let memory: { sep: boolean; pos: Map<string, { x: number; y: number }> } | null = null;
+
+function loadPositions(sep: boolean): Map<string, { x: number; y: number }> {
+  if (!memory) {
+    try {
+      const raw = JSON.parse(localStorage.getItem(POS_KEY) ?? "null") as { sep: boolean; pos: Record<string, [number, number]> } | null;
+      if (raw) memory = { sep: raw.sep, pos: new Map(Object.entries(raw.pos).map(([id, [x, y]]) => [id, { x, y }])) };
+    } catch {
+      memory = null;
+    }
+  }
+  return memory && memory.sep === sep ? memory.pos : new Map();
+}
+
+function savePositions(g: Graph<NodeAttrs>, sep: boolean) {
+  if (g.order === 0) return;
+  const pos = new Map<string, { x: number; y: number }>();
+  const out: Record<string, [number, number]> = {};
+  g.forEachNode((id, a) => {
+    pos.set(id, { x: a.x, y: a.y });
+    out[id] = [Math.round(a.x * 100) / 100, Math.round(a.y * 100) / 100];
+  });
+  memory = { sep, pos };
+  try {
+    localStorage.setItem(POS_KEY, JSON.stringify({ sep, pos: out }));
+  } catch {
+    // Sin espacio en localStorage: se queda solo en memoria.
+  }
+}
+
 const ANCHORS: Record<Cluster, { x: number; y: number }> = {
   "claude-ai": { x: -1.1, y: -0.7 },
   "claude-code": { x: 1.1, y: -0.7 },
