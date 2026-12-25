@@ -30,6 +30,33 @@ fn gpu_needed(model_mb: u32) -> u32 {
     model_mb + 1_000 + model_mb / 20
 }
 
+/// Memoria de la gráfica NVIDIA (la única que Ollama usa dentro de Docker en
+/// Windows). Leerla tarda un par de segundos, así que se hace una sola vez.
+static NVIDIA_VRAM: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
+
+/// Lee la memoria de la gráfica en segundo plano, si aún no se ha leído.
+pub(crate) fn warm_nvidia_vram() {
+    if NVIDIA_VRAM.get().is_none() {
+        tokio::task::spawn_blocking(|| {
+            NVIDIA_VRAM.get_or_init(|| {
+                let hw = read_hardware();
+                dedicated_vram(&hw).filter(|_| hw.gpu_vendor.as_deref() == Some("nvidia"))
+            })
+        });
+    }
+}
+
+/// Memoria de la gráfica NVIDIA en MB, si ya se conoce.
+pub(crate) fn nvidia_vram_mb() -> Option<u32> {
+    NVIDIA_VRAM.get().copied().flatten()
+}
+
+/// ¿Cabe el modelo entero en la gráfica con un contexto amplio (16k)?
+pub(crate) fn fits_with_wide_context(model_bytes: u64, vram_mb: u32) -> bool {
+    let model_mb = u32::try_from(model_bytes / 1_048_576).unwrap_or(u32::MAX / 4);
+    gpu_needed(model_mb) + 500 <= vram_mb
+}
+
 fn client() -> reqwest::Client {
     reqwest::Client::builder()
         .timeout(Duration::from_millis(1_500))

@@ -1,6 +1,6 @@
 [package]
 name = "dockui"
-version = "1.4.2"
+version = "1.4.3"
 description = "DockUI — Container management, simplified."
 edition = "2021"
 publish = false

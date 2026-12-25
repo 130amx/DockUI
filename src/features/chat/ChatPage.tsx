@@ -111,7 +111,7 @@ function Message({ m }: { m: UiMessage }) {
     <div className="text-sm leading-relaxed text-fg">
       {waiting ? (
         <div className="flex items-center gap-2 text-xs text-fg-faint">
-          <Spinner size={12} /> Cargando el modelo…
+          <Spinner size={12} /> {m.loading ? "Cargando el modelo…" : "Pensando…"}
         </div>
       ) : (
         m.content && <MessageContent content={m.content} />

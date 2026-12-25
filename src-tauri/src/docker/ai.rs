@@ -24,7 +24,7 @@ use tauri::async_runtime::JoinHandle;
 use tauri::ipc::Channel;
 
 use crate::docker::system::container_name;
-use crate::docker::tools;
+use crate::docker::{local_ai, tools};
 use crate::error::{AppError, AppResult};
 use crate::models::{
     AiDiscovery, AiModel, AiProviderIssue, AiSource, ChatChunk, ChatMessage, ChatStats,
@@ -32,6 +32,23 @@ use crate::models::{
 
 const OLLAMA_PORT: u16 = 11434;
 const MODEL_RUNNER_URL: &str = "http://127.0.0.1:12434";
+/// Cuánto deja Ollama el modelo en memoria tras el último mensaje (por
+/// defecto son 5 minutos y habría que volver a cargarlo a menudo).
+const KEEP_ALIVE: &str = "30m";
+/// Contexto con el que se empieza, y el que se usa si cabe en la gráfica.
+const MIN_CONTEXT: u32 = 4_096;
+const WIDE_CONTEXT: u32 = 16_384;
+
+/// Modelo que Ollama tiene ahora mismo en memoria (`GET /api/ps`).
+#[derive(Debug, Clone, Deserialize)]
+struct LoadedModel {
+    name: String,
+    #[serde(default)]
+    size: u64,
+    #[serde(default)]
+    size_vram: u64,
+    context_length: Option<u32>,
+}
 
 pub struct AiService {
     http: reqwest::Client,
@@ -59,6 +76,8 @@ impl AiService {
     // ── Detección ──────────────────────────────────────────────────────────
 
     pub async fn discover(&self, docker: &Docker) -> AppResult<AiDiscovery> {
+        // Hará falta al chatear, para elegir el contexto.
+        local_ai::warm_nvidia_vram();
         let running = ListContainersOptionsBuilder::default()
             .filters(&HashMap::from([("status", vec!["running"])]))
             .build();
@@ -368,7 +387,36 @@ impl AiService {
         }
         // Ollama usa 4096 tokens de contexto por defecto y rechaza lo que no cabe
         // (las herramientas, el historial y las notas lo superan enseguida).
-        body["options"] = json!({ "num_ctx": context_size(&body, model.context_length) });
+        let fits = model
+            .size
+            .zip(local_ai::nvidia_vram_mb())
+            .is_some_and(|(size, vram)| local_ai::fits_with_wide_context(size, vram));
+        let wanted = context_size(&body, model.context_length, if fits { WIDE_CONTEXT } else { MIN_CONTEXT });
+        let loaded = self.loaded_model(model).await;
+        let (num_ctx, reload) = reuse_context(wanted, model.context_length, loaded.as_ref());
+        body["options"] = json!({ "num_ctx": num_ctx });
+        body["keep_alive"] = json!(KEEP_ALIVE);
+
+        if reload {
+            // Sin mensajes, Ollama solo carga el modelo y contesta al terminar:
+            // así se sabe cuándo acaba la carga y empieza a pensar.
+            emit(ChatChunk::Loading { loading: true });
+            let resp = self
+                .http
+                .post(format!("{}/api/chat", model.endpoint))
+                .json(&json!({
+                    "model": model.name,
+                    "messages": [],
+                    "stream": false,
+                    "options": body["options"],
+                    "keep_alive": KEEP_ALIVE,
+                }))
+                .send()
+                .await
+                .map_err(|e| format!("No se pudo contactar con Ollama: {e}"))?;
+            check_status(resp).await?;
+        }
+        emit(ChatChunk::Loading { loading: false });
 
         let resp = self
             .http
@@ -434,6 +482,24 @@ impl AiService {
         })
         .await?;
         Ok(stats)
+    }
+
+    /// El modelo, si Ollama ya lo tiene en memoria.
+    async fn loaded_model(&self, model: &AiModel) -> Option<LoadedModel> {
+        #[derive(Deserialize)]
+        struct Ps {
+            #[serde(default)]
+            models: Vec<LoadedModel>,
+        }
+        let resp = self
+            .http
+            .get(format!("{}/api/ps", model.endpoint))
+            .timeout(Duration::from_secs(3))
+            .send()
+            .await
+            .ok()?;
+        let ps: Ps = resp.json().await.ok()?;
+        ps.models.into_iter().find(|m| m.name == model.name)
     }
 
     async fn stream_openai(
@@ -509,7 +575,7 @@ impl AiService {
 /// que admite el modelo. Crece en saltos (4k, 8k, 16k…) para que Ollama no
 /// recargue el modelo en cada mensaje, y no reserva de más: cada token de
 /// contexto ocupa memoria de la gráfica.
-fn context_size(body: &Value, max: Option<u32>) -> u32 {
+fn context_size(body: &Value, max: Option<u32>, start: u32) -> u32 {
     let text = body.to_string();
     let images = body["messages"]
         .as_array()
@@ -529,11 +595,28 @@ fn context_size(body: &Value, max: Option<u32>) -> u32 {
     let needed = (text.len() - image_chars) / 3 + images * 1_000 + 2_048;
     // Sin dato del modelo, 32k: lo que admite casi cualquiera actual.
     let max = max.unwrap_or(32_768).max(2_048);
-    let mut n: u32 = 4_096;
+    let mut n: u32 = start;
     while (n as usize) < needed && n < max {
         n = n.saturating_mul(2);
     }
     n.min(max)
+}
+
+/// Contexto que se pide al final y si obliga a (re)cargar el modelo. Cambiar el
+/// contexto recarga el modelo entero, así que si ya está cargado con suficiente
+/// se aprovecha. Excepción: si no cabe en la gráfica y con menos contexto iría
+/// más rápido, sí se reduce.
+fn reuse_context(wanted: u32, max: Option<u32>, loaded: Option<&LoadedModel>) -> (u32, bool) {
+    let Some((l, current)) = loaded.and_then(|l| Some((l, l.context_length?))) else {
+        return (wanted, true);
+    };
+    let spilled = l.size_vram > 0 && l.size_vram < l.size;
+    let too_big = max.is_some_and(|m| current > m) || (spilled && wanted < current);
+    if current >= wanted && !too_big {
+        (current, false)
+    } else {
+        (wanted, true)
+    }
 }
 
 pub(crate) fn is_ollama(c: &ContainerSummary) -> bool {
@@ -606,24 +689,50 @@ mod tests {
     use super::*;
     use crate::docker::connection;
 
-    /// Contra el Engine real: detecta los modelos de los contenedores Ollama.
+    #[test]
+    fn reuses_the_loaded_context() {
+        let loaded = |ctx, size_vram| LoadedModel {
+            name: "m".into(),
+            size: 100,
+            size_vram,
+            context_length: Some(ctx),
+        };
+        let max = Some(262_144);
+        // Sin cargar: hay que cargarlo.
+        assert_eq!(reuse_context(16_384, max, None), (16_384, true));
+        // Cargado con lo justo o de sobra: no se recarga.
+        assert_eq!(reuse_context(16_384, max, Some(&loaded(16_384, 100))), (16_384, false));
+        assert_eq!(reuse_context(4_096, max, Some(&loaded(32_768, 100))), (32_768, false));
+        // Solo con el procesador tampoco.
+        assert_eq!(reuse_context(4_096, max, Some(&loaded(32_768, 0))), (32_768, false));
+        // Se queda corto: se recarga con más.
+        assert_eq!(reuse_context(32_768, max, Some(&loaded(16_384, 100))), (32_768, true));
+        // No cabe en la gráfica y se necesita menos: se reduce.
+        assert_eq!(reuse_context(4_096, max, Some(&loaded(65_536, 60))), (4_096, true));
+        assert_eq!(reuse_context(4_096, max, Some(&loaded(4_096, 60))), (4_096, false));
+    }
+
     #[test]
     fn asks_for_enough_context() {
         let small = json!({ "messages": [{ "role": "user", "content": "hola" }] });
-        assert_eq!(context_size(&small, Some(262_144)), 4_096);
+        assert_eq!(context_size(&small, Some(262_144), MIN_CONTEXT), 4_096);
         let long = json!({ "messages": [{ "role": "user", "content": "a".repeat(27_000) }] });
-        assert_eq!(context_size(&long, Some(262_144)), 16_384);
+        assert_eq!(context_size(&long, Some(262_144), MIN_CONTEXT), 16_384);
         // La imagen cuenta como ~1.000 tokens, no por lo que ocupa en base64.
         let img = json!({ "messages": [{ "role": "user", "content": "", "images": ["x".repeat(400_000)] }] });
-        assert_eq!(context_size(&img, Some(262_144)), 4_096);
+        assert_eq!(context_size(&img, Some(262_144), MIN_CONTEXT), 4_096);
         // Crece hasta lo que admite cada modelo, no más.
         let huge = json!({ "messages": [{ "role": "user", "content": "a".repeat(500_000) }] });
-        assert_eq!(context_size(&huge, Some(262_144)), 262_144);
-        assert_eq!(context_size(&huge, Some(32_768)), 32_768);
-        assert_eq!(context_size(&huge, None), 32_768);
-        assert_eq!(context_size(&small, Some(2_048)), 2_048);
+        assert_eq!(context_size(&huge, Some(262_144), MIN_CONTEXT), 262_144);
+        assert_eq!(context_size(&huge, Some(32_768), MIN_CONTEXT), 32_768);
+        assert_eq!(context_size(&huge, None, MIN_CONTEXT), 32_768);
+        assert_eq!(context_size(&small, Some(2_048), MIN_CONTEXT), 2_048);
+        // Si cabe en la gráfica, se empieza con más.
+        assert_eq!(context_size(&small, Some(262_144), WIDE_CONTEXT), 16_384);
+        assert_eq!(context_size(&small, Some(8_192), WIDE_CONTEXT), 8_192);
     }
 
+    /// Contra el Engine real: detecta los modelos de los contenedores Ollama.
     #[tokio::test]
     #[ignore = "requiere Docker Engine y un contenedor Ollama"]
     async fn discovers_ollama_models() {
@@ -666,5 +775,40 @@ mod tests {
         assert!(parts.len() > 1, "debería llegar en varios fragmentos");
         assert!(!text.trim().is_empty());
         assert!(stats.map(|s| s.tokens > 0).unwrap_or(false));
+    }
+
+    /// Contra el modelo ya cargado (o el más pequeño): el segundo mensaje no recarga.
+    #[tokio::test]
+    #[ignore = "requiere Docker Engine y un contenedor Ollama con modelos"]
+    async fn second_message_does_not_reload() {
+        let docker = connection::connect().await.expect("Engine");
+        let ai = AiService::new();
+        let found = ai.discover(&docker).await.expect("detección");
+        tokio::time::sleep(Duration::from_secs(6)).await; // lectura de la gráfica
+        let mut model = found.models.iter().min_by_key(|m| m.size.unwrap_or(u64::MAX)).expect("algún modelo");
+        for m in &found.models {
+            if ai.loaded_model(m).await.is_some() {
+                model = m;
+            }
+        }
+        println!("modelo: {} · gráfica: {:?} MB", model.name, local_ai::nvidia_vram_mb());
+        let mut history = Vec::new();
+        for (i, q) in ["Di solo: hola", "Di solo: adiós"].into_iter().enumerate() {
+            history.push(ChatMessage { role: "user".into(), content: q.into(), images: None });
+            let seen = Arc::new(Mutex::new(Vec::<bool>::new()));
+            let sink = seen.clone();
+            let emit = move |c: ChatChunk| {
+                if let ChatChunk::Loading { loading } = c {
+                    sink.lock().unwrap().push(loading);
+                }
+            };
+            let started = std::time::Instant::now();
+            ai.stream(model, history.clone(), false, &emit).await.expect("respuesta");
+            let ctx = ai.loaded_model(model).await.and_then(|l| l.context_length);
+            println!("mensaje {}: carga {:?} · {:?} · contexto {ctx:?}", i + 1, seen.lock().unwrap(), started.elapsed());
+            if i == 1 {
+                assert_eq!(*seen.lock().unwrap(), [false]);
+            }
+        }
     }
 }

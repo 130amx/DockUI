@@ -84,6 +84,9 @@ pub struct ChatStats {
 #[serde(rename_all = "camelCase", tag = "type")]
 #[ts(export)]
 pub enum ChatChunk {
+    /// Antes de responder: `true` mientras el modelo se carga en memoria,
+    /// `false` cuando ya está cargado y lee la conversación.
+    Loading { loading: bool },
     /// Texto nuevo de la respuesta.
     Delta { text: String },
     /// El modelo pidió usar una herramienta (modo herramientas; no se ejecuta).

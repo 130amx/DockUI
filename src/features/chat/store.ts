@@ -11,6 +11,8 @@ export interface UiMessage {
   content: string;
   status?: "streaming" | "done" | "stopped" | "error";
   stats?: ChatStats | null;
+  /** El modelo se está cargando en memoria (antes de empezar a responder). */
+  loading?: boolean;
   error?: string;
   /** Notas de NodeX que se le pasaron al modelo para esta respuesta. */
   sources?: NoteSource[];
@@ -215,6 +217,8 @@ export const useChat = create<ChatState>()(
               if (c.type === "delta") {
                 buffer += c.text;
                 timer ??= setTimeout(flush, FLUSH_MS);
+              } else if (c.type === "loading") {
+                patchMessage(id, reply.id, (m) => ({ ...m, loading: c.loading }));
               } else if (c.type === "toolCall") {
                 clearTimeout(timer);
                 flush();
